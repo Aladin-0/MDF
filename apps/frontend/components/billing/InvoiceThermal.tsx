@@ -34,6 +34,12 @@ export const InvoiceThermal = forwardRef<HTMLDivElement, InvoiceThermalProps>(({
     const activeConfig = config || DEFAULT_RETAIL;
     const sortedColumns = [...activeConfig.columns].filter(c => c.isVisible).sort((a, b) => a.order - b.order);
 
+    // The tax in RUPEES. `cgst` / `sgst` on a saved bill are the RATES (percent): printing them showed "18.00" for a
+    // tax of 180.00.
+    const isIgst = Number(invoice.igstAmount ?? 0) > 0;
+    const headerTax = Number(invoice.cgstAmount ?? 0) + Number(invoice.sgstAmount ?? 0) + Number(invoice.igstAmount ?? 0);
+    const taxAmount = headerTax || (invoice.items ?? []).reduce((sum, i) => sum + Number(i.gstAmount ?? 0), 0);
+
     const renderCell = (item: any, columnId: string, idx: number) => {
         const qtyDisplay = formatQty(item.qtyStrips ?? 0, item.qtyLoose ?? 0, item.packSize ?? 1, item.packType, item.packUnit);
         const qty = Number(item.b_qty ?? item.totalQty ?? item.qtyStrips ?? 0);
@@ -51,7 +57,7 @@ export const InvoiceThermal = forwardRef<HTMLDivElement, InvoiceThermalProps>(({
             case 'pts': return <div className="text-right">{(pts || ptr).toFixed(2)}</div>;
             case 'qty': return <div className="text-center text-[9px] leading-tight whitespace-pre-wrap">{qtyDisplay}</div>;
             case 'amount': return <div className="text-right">{amount.toFixed(2)}</div>;
-            case 'hsn': return item.hsnCode || '3004';
+            case 'hsn': return item.hsnCode || '—';
             default: return '—';
         }
     };
@@ -139,8 +145,8 @@ export const InvoiceThermal = forwardRef<HTMLDivElement, InvoiceThermalProps>(({
                     <span>{(invoice.taxableAmount ?? 0).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
-                    <span>CGST+SGST:</span>
-                    <span>{((invoice.cgst ?? 0) + (invoice.sgst ?? 0)).toFixed(2)}</span>
+                    <span>{isIgst ? 'IGST:' : 'CGST+SGST:'}</span>
+                    <span>{taxAmount.toFixed(2)}</span>
                 </div>
                 {(invoice.roundOff ?? 0) !== 0 && (
                     <div className="flex justify-between">

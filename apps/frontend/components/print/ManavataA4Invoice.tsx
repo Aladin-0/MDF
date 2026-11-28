@@ -188,7 +188,7 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                     </>
                 );
             }
-            case 'hsn': return item.hsnCode || '3004';
+            case 'hsn': return item.hsnCode || '—';
             case 'batch': return <span className="break-words whitespace-normal max-w-[80px] inline-block">{item.batchNo || item.batch}</span>;
             case 'exp': return fmtExpiry(item.expiryDate);
             case 'qty': 
@@ -241,6 +241,7 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
 
     const totalQty = items.reduce((sum, item) => sum + (item.totalQty || item.qtyStrips || 0), 0);
     const totalGst = totalSgst + totalCgst;          // the rows' whole tax (an inter-state IGST figure is the same money)
+    const isIgst = Number(invoice.igstAmount ?? 0) > 0;      // billed as inter-state: one IGST figure, not two halves
 
     // The totals box is worked out from the printed lines, so it adds up. It used to print `invoice.subtotal` (the value
     // before GST) beside a discount measured from MRP: 571.43 - 339.00 over a grand total of 600.00.
@@ -585,8 +586,14 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                                                 <span className="text-gray-500 leading-tight mt-0.5 text-[0.55rem]">Taxable: ₹{fmtAmt(vals.taxable)}</span>
                                             </div>
                                             <div className="flex gap-2 text-center">
+                                                {isIgst ? (
+                                                <div className="leading-tight"><span className="block text-gray-400 uppercase text-[0.48rem]">IGST</span><span className="font-semibold text-gray-700 text-[0.6rem]">₹{fmtAmt(vals.cgst + vals.sgst)}</span></div>
+                                                ) : (
+                                                <>
                                                 <div className="leading-tight"><span className="block text-gray-400 uppercase text-[0.48rem]">CGST</span><span className="font-semibold text-gray-700 text-[0.6rem]">₹{fmtAmt(vals.cgst)}</span></div>
                                                 <div className="leading-tight"><span className="block text-gray-400 uppercase text-[0.48rem]">SGST</span><span className="font-semibold text-gray-700 text-[0.6rem]">₹{fmtAmt(vals.sgst)}</span></div>
+                                                </>
+                                                )}
                                             </div>
                                             <div className="text-right leading-tight">
                                                 <span className="block text-gray-400 uppercase text-[0.48rem]">Tax</span>

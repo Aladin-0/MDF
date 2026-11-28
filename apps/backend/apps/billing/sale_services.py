@@ -72,9 +72,12 @@ def process_pending_irn(invoice_id: str):
         invoice.ack_no = irn_data.get('AckNo')
         invoice.ack_date = irn_data.get('AckDt')
         invoice.qr_code = irn_data.get('SignedQRCode')
-        invoice.eway_bill_no = irn_data.get('EwbNo')
         invoice.irn_status = 'GENERATED'
-        invoice.save(update_fields=['irn', 'ack_no', 'ack_date', 'qr_code', 'eway_bill_no', 'irn_status'])
+        fields = ['irn', 'ack_no', 'ack_date', 'qr_code', 'irn_status']
+        if irn_data.get('EwbNo'):          # an IRN answer without one must not erase a number already on the bill
+            invoice.eway_bill_no = irn_data['EwbNo']
+            fields.append('eway_bill_no')
+        invoice.save(update_fields=fields)
         logger.info(f"Successfully generated IRN for {invoice.invoice_no}")
         
     except SandboxIntegrationError as e:

@@ -559,7 +559,7 @@ export function usePurchaseEntry({ onSuccess, invoiceToEdit }: UsePurchaseEntryO
 
     // GST mode: interstate if the party's state is set and differs from the outlet's
     const partyState = partyLedger?.state || '';
-    const isInterstate = isInterstateSupply(partyState, outletState);
+    const isInterstate = isInterstateSupply(partyState, outletState, partyLedger?.gstin);
 
     const {
         goodsValue, totalTradeDisc, totalCashDisc, invoiceDiscount, invoiceDiscountPct, taxableValue, totalGST, totalCess,

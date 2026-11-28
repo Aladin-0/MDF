@@ -15,6 +15,7 @@ from django.db.models import Sum
 from django.core.exceptions import ValidationError
 from datetime import datetime
 
+from apps.billing.utils.return_tax import check_return_value, ReturnValueError
 from apps.core.models import Outlet
 from apps.accounts.models import Staff, Customer
 from apps.billing.models import (
@@ -295,6 +296,10 @@ def create_sales_return(payload: Dict[str, Any], outlet_id: str, created_by_id: 
             else:
                 raise ReturnServiceError(f"Sale invoice {original_sale_id} not found for this outlet")
 
+        if original_sale and original_sale.is_cancelled:
+            # its whole value is already out of the books and the GST returns: a return would take it out again
+            raise ReturnServiceError("A cancelled bill cannot be returned.")
+
         if original_sale and SalesReturn.objects.filter(original_sale=original_sale).exists():
             raise ReturnServiceError(
                 "This invoice already has an active return. Please modify the existing return instead."
@@ -416,6 +421,11 @@ def create_sales_return(payload: Dict[str, Any], outlet_id: str, created_by_id: 
 
         item_total = return_rate * (Decimal(str(qty_returned)) / Decimal(str(pack_size)))
         item_total = item_total.quantize(Decimal('0.01'))
+        if sale_item is not None:
+            try:
+                check_return_value(sale_item, pack_size, qty_returned, item_total)
+            except ReturnValueError as e:
+                raise ReturnServiceError(str(e))
         total_amount += item_total
 
         items_to_create.append({
@@ -532,7 +542,8 @@ def create_sales_return(payload: Dict[str, Any], outlet_id: str, created_by_id: 
     # Handle credit note
     if refund_mode == 'credit_note' and original_sale and original_sale.customer:
         customer = original_sale.customer
-        customer.outstanding = max(Decimal('0'), customer.outstanding - total_amount)
+        # what is credited is what is given back: the goods' value less any deduction
+        customer.outstanding = max(Decimal('0'), customer.outstanding - net_refund_amount)
         customer.save(update_fields=['outstanding'])
 
         prev_balance = _last_ledger_balance(outlet, customer=customer)
@@ -545,15 +556,13 @@ def create_sales_return(payload: Dict[str, Any], outlet_id: str, created_by_id: 
             reference_no=return_no,
             description=f"Sales return {return_no} - credit note",
             debit=Decimal('0'),
-            credit=total_amount,
-            running_balance=prev_balance - total_amount,
+            credit=net_refund_amount,
+            running_balance=prev_balance - net_refund_amount,
         )
 
-    # C1: Reverse the double-entry journal for the original sale.
-    # This runs inside the @transaction.atomic decorator, so any exception
-    # here rolls back the SalesReturn, stock changes, and qty_returned updates.
-    from apps.accounts.journal_service import reverse_journal
-    if original_sale:
-        reverse_journal('SALE', original_sale.id, str(outlet.id))
+    # C1: post the credit-note journal for what was returned. Inside the @transaction.atomic decorator, so any
+    # exception here rolls back the SalesReturn, stock changes, and qty_returned updates.
+    from apps.accounts.journal_service import post_sales_return
+    post_sales_return(sales_return)
     logger.info(f"SalesReturn {return_no} created: ₹{total_amount}")
     return sales_return

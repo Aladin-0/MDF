@@ -8,7 +8,9 @@ from datetime import datetime
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from rest_framework.views import APIView
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.exceptions import NotFound
+from apps.core.permissions import CanExportGST
+from apps.reports.gst_snapshot_service import ensure_gst_snapshots, incomplete_notice
 import re
 
 def safe_pos(pos_val, outlet_gstin):
@@ -22,8 +24,7 @@ from apps.reports.models import GSTExportAudit
 from apps.reports.gstr_builders import GSTR1Builder
 
 class GSTR1ExcelExportView(APIView):
-    # Requires authentication and permission
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanExportGST]
     
     def get_current_outlet(self, request):
         return getattr(request.user, 'outlet', None)
@@ -33,12 +34,6 @@ class GSTR1ExcelExportView(APIView):
         if not outlet:
             raise NotFound(detail="No outlet found")
             
-        # Optional: check permissions
-        is_admin_or_super = getattr(request.user, 'role', '') in ('admin', 'super_admin')
-        can_export = getattr(request.user, 'can_export_gst', False)
-        if not (is_admin_or_super or can_export):
-            raise PermissionDenied(detail="Missing GST export permission")
-
         # Load Template Manifest
         template_dir = os.path.join(settings.BASE_DIR, 'resources', 'gst_templates')
         manifest_path = os.path.join(template_dir, 'template_manifest.json')
@@ -69,31 +64,10 @@ class GSTR1ExcelExportView(APIView):
             except Exception:
                 pass
 
-        # Ensure SaleInvoices in date range have up-to-date snapshots
-        try:
-            from apps.billing.models import SaleInvoice
-            from apps.reports.models import GSTTransactionSnapshot
-            from apps.reports.gst_snapshot_service import create_sale_snapshots
-            inv_qs_missing = SaleInvoice.objects.filter(outlet=outlet, is_return=False)
-            if start_date:
-                inv_qs_missing = inv_qs_missing.filter(invoice_date__gte=start_date)
-            if end_date:
-                inv_qs_missing = inv_qs_missing.filter(invoice_date__lte=end_date)
-            
-            existing_snap_ids = set(
-                GSTTransactionSnapshot.objects.filter(
-                    outlet=outlet,
-                    transaction_type='sale'
-                ).values_list('document_id', flat=True)
-            )
-            for inv in inv_qs_missing:
-                if inv.id not in existing_snap_ids:
-                    try:
-                        create_sale_snapshots(inv)
-                    except Exception:
-                        pass
-        except Exception:
-            pass
+        # every finished document of the dates has its GST row before the workbook is built
+        notice = incomplete_notice(ensure_gst_snapshots(outlet, start_date, end_date))
+        if notice:
+            return JsonResponse({"error": notice, "detail": notice}, status=422)
 
         # Build JSON
         b1 = GSTR1Builder(outlet.gstin, period=fp, start_date=start_date, end_date=end_date)
@@ -113,7 +87,6 @@ class GSTR1ExcelExportView(APIView):
         if file_ext == '.xls':
             return JsonResponse({"error": "Legacy .xls template is not supported. Please provide a newer .xlsx or .xlsm template."}, status=400)
             
-        print("DEBUG PAYLOAD:", payload)
         data_map = {}
         
         if 'b2b,sez,de' in sheet_meta and payload.get('b2b'):
@@ -553,7 +526,6 @@ class GSTR1ExcelExportView(APIView):
                     {"start_row": 5, "rows": doc_rows}
                 ]
                 
-        print("DATA MAP:", data_map)
         
         from apps.reports.validators import ExporterPreflightValidator
         validator = ExporterPreflightValidator(data_map)

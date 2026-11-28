@@ -1144,9 +1144,16 @@ class GSTR2AReconciliationView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Our purchase invoices for the outlet whose GSTIN matches
+        # Only the caller's own outlet. A GSTIN is printed on every invoice: filtering by the one in the body handed any
+        # outlet's suppliers and purchases to anyone who typed it.
+        outlet = getattr(request.user, 'outlet', None)
+        if outlet is None or gstin.strip().upper() != (outlet.gstin or '').strip().upper():
+            return Response({'success': False, 'error': 'This GSTIN does not belong to your outlet.'},
+                            status=status.HTTP_403_FORBIDDEN)
+
         our_invoices_qs = PurchaseInvoice.objects.filter(
-            outlet__gstin=gstin,
+            outlet=outlet,
+            status='POSTED',
             invoice_date__gte=from_date,
             invoice_date__lte=to_date,
         ).select_related('distributor').order_by('invoice_date')

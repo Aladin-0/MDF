@@ -7,6 +7,7 @@ from rest_framework.exceptions import ValidationError
 from apps.billing.models import SalesReturn, SalesReturnItem, SaleItem, LedgerEntry
 from apps.inventory.services import reverse_stock_ledger_entry, post_stock_ledger_entry, rebuild_stock_ledger
 from apps.accounts.models import Staff
+from apps.billing.utils.return_tax import check_return_value, ReturnValueError
 # removed AuditOrchestrator import
 
 logger = logging.getLogger(__name__)
@@ -150,7 +151,10 @@ def atomic_sale_return_update(return_id: str, payload: dict, outlet_id: str, upd
 
         strips_ret = int(item_data.get('qtyStripsReturned') or item_data.get('qtyStrips') or item_data.get('qty_strips') or (qty_to_return // pack_size))
         loose_ret = int(item_data.get('qtyLooseReturned') or item_data.get('qtyLoose') or item_data.get('qty_loose') or (qty_to_return % pack_size))
-        rate_val = Decimal(str(item_data.get('returnRate') or item_data.get('return_rate') or item_data.get('rate') or sale_item.rate))
+        # no rate sent: what was actually billed per pack (item.rate is before the bill discount, and ex-GST wholesale)
+        billed_packs = Decimal(original_sold_loose) / Decimal(str(pack_size))
+        billed_rate = (sale_item.total_amount / billed_packs).quantize(Decimal('0.01')) if billed_packs > 0 and sale_item.total_amount else sale_item.rate
+        rate_val = Decimal(str(item_data.get('returnRate') or item_data.get('return_rate') or item_data.get('rate') or billed_rate))
 
         if 'totalAmount' in item_data and item_data['totalAmount'] is not None and float(item_data['totalAmount']) > 0:
             line_total = Decimal(str(item_data['totalAmount'])).quantize(Decimal('0.01'))
@@ -159,6 +163,11 @@ def atomic_sale_return_update(return_id: str, payload: dict, outlet_id: str, upd
         else:
             line_total = rate_val * (Decimal(str(qty_to_return)) / Decimal(str(pack_size)))
             line_total = line_total.quantize(Decimal('0.01'))
+
+        try:
+            check_return_value(sale_item, pack_size, qty_to_return, line_total)
+        except ReturnValueError as e:
+            raise ValidationError(str(e))
 
         server_computed_total += line_total
 
@@ -240,6 +249,8 @@ def atomic_sale_return_update(return_id: str, payload: dict, outlet_id: str, upd
 
     # Fetch fresh for snapshot
     sales_return.refresh_from_db()
+    from apps.accounts.journal_service import post_sales_return
+    post_sales_return(sales_return)        # replaces this return's credit-note journal (an edit never touched it)
     from apps.audit.core.registry import SnapshotBuilderRegistry
     new_snapshot = SnapshotBuilderRegistry.build_snapshot(sales_return)
 

@@ -149,8 +149,11 @@ function NewCreditNoteContent() {
                     const remainingStrips = Math.floor(maxUnits / packSize);
                     const remainingLoose = maxUnits % packSize;
                     
-                    const canonicalTotal = typeof item.totalAmount === 'number' ? item.totalAmount
-                        : calcItemTotal(String(remainingStrips), String(remainingLoose), String(item.rate), packSize);
+                    // What one pack was actually billed at (after discounts, GST included). `item.rate` is the list
+                    // rate on some responses: refunding at it gave back the bill discount, and for wholesale left out GST.
+                    const billedPacks = (item.qtyStrips || 0) + (item.qtyLoose || 0) / packSize;
+                    const billedRate = typeof item.totalAmount === 'number' && billedPacks > 0 ? item.totalAmount / billedPacks : item.rate;
+                    const canonicalTotal = calcItemTotal(String(remainingStrips), String(remainingLoose), String(billedRate), packSize);
                     
                     newItems.push({
                         id: Math.random().toString(36).slice(2),
@@ -162,7 +165,7 @@ function NewCreditNoteContent() {
                         qtyStrips: String(remainingStrips),
                         qtyLoose: String(remainingLoose),
                         packSize,
-                        rate: String(item.rate),
+                        rate: String(billedRate),
                         gstRate: String(item.gstRate),
                         maxTotalUnits: maxUnits,
                         invoiceTotal: canonicalTotal,

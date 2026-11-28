@@ -20,7 +20,7 @@ type ReconciliationRow = {
   gstr2b_taxable: number;
   pr_itc: number;
   gstr2b_itc: number;
-  status: 'MATCHED' | 'MISMATCHED' | 'MISSING_IN_2B' | 'MISSING_IN_PR';
+  status: 'MATCHED' | 'MISMATCHED' | 'MISMATCH_AMOUNT' | 'TAX_SPLIT_MISMATCH' | 'MISSING_IN_2B' | 'MISSING_IN_PR';
   itc_availability_status?: string;
   ims_status?: string;
 };
@@ -72,6 +72,10 @@ export default function ReconciliationPage() {
         return <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border-none">Matched</Badge>;
       case 'MISMATCHED':
         return <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border-none">Mismatched</Badge>;
+      case 'MISMATCH_AMOUNT':
+        return <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border-none">Amount differs</Badge>;
+      case 'TAX_SPLIT_MISMATCH':
+        return <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-100 border-none">Tax split differs</Badge>;
       case 'MISSING_IN_2B':
         return <Badge className="bg-rose-100 text-rose-800 hover:bg-rose-100 border-none">Missing in 2B</Badge>;
       case 'MISSING_IN_PR':

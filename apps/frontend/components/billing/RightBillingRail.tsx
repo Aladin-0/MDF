@@ -5,6 +5,7 @@ import { useBillingStore } from '@/store/billingStore';
 import { useShallow } from 'zustand/react/shallow';
 import { useMagicSubmit } from '@/hooks/useMagicSubmit';
 import { useAuthStore } from '@/store/authStore';
+import { isInterstate as isInterstateBill } from '@/lib/gstState';
 import { cn } from '@/lib/utils';
 import { calculateTotalMargin } from '@/lib/billingMarginUtils';
 import { canViewBillingMargins } from '@/lib/access';
@@ -76,9 +77,7 @@ export function RightBillingRail() {
     const pctText = extraDiscountPct === 0 ? '' : String(parseFloat(extraDiscountPct.toFixed(2)));
     const amtText = typedRupees ? typedRupees.toFixed(2) : (totals.extraDiscountAmount === 0 ? '' : totals.extraDiscountAmount.toFixed(2));
 
-    const outletState = outlet?.state || outlet?.stateCode || '';
-    const customerState = activeDraft?.customerLedger?.state || activeDraft?.customerLedger?.stateCode || activeDraft?.customer?.state || activeDraft?.customer?.stateCode || '';
-    const isInterstate = customerState ? customerState.toLowerCase() !== outletState.toLowerCase() : false;
+    const isInterstate = isInterstateBill(outlet, activeDraft?.customer, activeDraft?.customerLedger);
 
     const isCreditBlocked = activeDraft?.saleType === 'WHOLESALE' && activeDraft?.customer && ((activeDraft.customer.outstanding || 0) + totals.grandTotal > (activeDraft.customer.creditLimit || 0));
 

@@ -1,4 +1,6 @@
 from typing import Dict, Any
+from apps.billing.utils.hsn import line_hsn
+from apps.core.gst_state import decide_supply
 from apps.billing.models import SaleInvoice
 from apps.integrations.sandbox.client import SandboxAPIClient, SandboxIntegrationError
 
@@ -28,7 +30,9 @@ def generate_irn_payload(invoice: SaleInvoice) -> dict:
     }
 
     # Pin vs State Code Validation
-    buyer_stcd = str(customer.state_code) if customer and customer.state_code else str(outlet.state_code)
+    # the buyer's state by the one rule (GSTIN, then state). `customer.state_code` defaults to '27' for everyone
+    buyer_stcd = (decide_supply(outlet, customer).party_code or str(invoice.place_of_supply or '')
+                  or str(outlet.state_code))
     buyer_pin = 400001
     
     # Buyer Details
@@ -64,7 +68,7 @@ def generate_irn_payload(invoice: SaleInvoice) -> dict:
             "SlNo": str(idx),
             "PrdDesc": item.product_name,
             "IsServc": "N",
-            "HsnCd": item.hsn_code or "3004",
+            "HsnCd": line_hsn(item),
             "Qty": int(item.qty_strips * (item.pack_size or 1) + item.qty_loose),
             "Unit": "NOS",
             "UnitPrice": _quantize(float(item.rate) / (item.pack_size if item.pack_size > 0 else 1)),
@@ -173,8 +177,7 @@ def get_irn_by_document_details(invoice: SaleInvoice) -> dict:
     client.authenticate()
 
     try:
-        from django.conf import settings
-        seller_gstin = getattr(settings, 'GSTIN', '27AAPCM1753L2ZX')
+        seller_gstin = invoice.outlet.gstin
         
         headers = {
             'gstin': seller_gstin,
@@ -209,8 +212,7 @@ def cancel_einvoice(invoice: SaleInvoice, reason: str = "2", remark: str = "Canc
     }
 
     try:
-        from django.conf import settings
-        seller_gstin = getattr(settings, 'GSTIN', '27AAPCM1753L2ZX')
+        seller_gstin = invoice.outlet.gstin
         
         headers = {
             'gstin': seller_gstin,

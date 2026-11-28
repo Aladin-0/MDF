@@ -42,6 +42,8 @@ class GSTTransactionSnapshot(models.Model):
         indexes = [
             models.Index(fields=['outlet', 'period', 'transaction_type']),
             models.Index(fields=['document_number']),
+            # saving any bill drops its row by document id (signals.py)
+            models.Index(fields=['document_id'], name='gst_snapshot_document_idx'),
         ]
 
     def __str__(self):
@@ -136,6 +138,11 @@ class ITCReconciliationRun(models.Model):
 
     class Meta:
         db_table = 'reports_itcreconciliationrun'
+
+# Every way a matched invoice can disagree. The reconciliation writes the specific ones; counts and exports used to look
+# for 'MISMATCHED' only and so showed none of them.
+MISMATCH_STATUSES = ('MISMATCHED', 'MISMATCH_AMOUNT', 'TAX_SPLIT_MISMATCH')
+
 
 class ITCReconciliationResult(models.Model):
     """

@@ -4,6 +4,7 @@ import { GSTPeriodSelector } from './GSTPeriodSelector';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
 import { DateRange } from 'react-day-picker';
 import { format } from 'date-fns';
+import { exportPeriod } from '@/lib/gstPeriod';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Search, Printer, Download, ChevronDown } from 'lucide-react';
@@ -78,29 +79,17 @@ export function ReportFilterRibbon({
     if (onSearch) onSearch(selectedPeriod);
   };
 
-  const handleDownloadExcel = () => {
-    let periodToUse = activePeriod || selectedPeriod;
-    if (!periodToUse && dateRange?.from) {
-      periodToUse = format(dateRange.from, 'MMyyyy');
-    }
-    if (!periodToUse) {
-      toast({ variant: 'destructive', title: 'Export Failed', description: 'Please select a valid date range or GST month period.' });
+  const download = (send?: (period: string) => void) => {
+    const result = exportPeriod(setDateRange ? dateRange : undefined, activePeriod, selectedPeriod);
+    if ('error' in result) {
+      toast({ variant: 'destructive', title: 'Export Failed', description: result.error });
       return;
     }
-    if (onDownloadExcel) onDownloadExcel(periodToUse);
+    send?.(result.period);
   };
 
-  const handleDownloadJson = () => {
-    let periodToUse = activePeriod || selectedPeriod;
-    if (!periodToUse && dateRange?.from) {
-      periodToUse = format(dateRange.from, 'MMyyyy');
-    }
-    if (!periodToUse) {
-      toast({ variant: 'destructive', title: 'Export Failed', description: 'Please select a valid date range or GST month period.' });
-      return;
-    }
-    if (onDownloadJson) onDownloadJson(periodToUse);
-  };
+  const handleDownloadExcel = () => download(onDownloadExcel);
+  const handleDownloadJson = () => download(onDownloadJson);
 
   return (
     <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center bg-white border border-slate-200 rounded-md p-2 shadow-sm mb-4 gap-4">

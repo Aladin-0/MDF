@@ -297,10 +297,11 @@ export function buildPurchasePayload(
                 ptr:             it.ptr,
                 pts:             it.pts,
                 saleRate:        it.saleRate || it.mrp,
-                taxableAmount:   parseFloat(base.toFixed(2)),
+                // the line's value after the bill discount, the one its GST is worked out on (it used to be sent before it)
+                taxableAmount:   parseFloat(baseAfterInvoiceDisc.toFixed(2)),
                 gstAmount:       parseFloat(gstAmount.toFixed(2)),
                 cessAmount:      parseFloat(cessAmount.toFixed(2)),
-                totalAmount:     parseFloat((base + gstAmount + cessAmount).toFixed(2)),
+                totalAmount:     parseFloat((baseAfterInvoiceDisc + gstAmount + cessAmount).toFixed(2)),
             };
         }),
     };

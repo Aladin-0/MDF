@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { gstApi } from '@/lib/apiClient';
 import { useGSTStore } from '@/store/gstStore';
+import { periodDates } from '@/lib/gstPeriod';
 import { ValidationPanel } from '@/components/gst/ValidationPanel';
 import { ReportFilterRibbon } from '@/components/gst/ReportFilterRibbon';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -47,7 +48,11 @@ export default function GSTR3BPage() {
     const [reportType, setReportType] = useState('all');
     const [taxFilter, setTaxFilter] = useState('all');
 
-    const loadDashboardData = useCallback(async (start?: string, end?: string) => {
+    const loadDashboardData = useCallback(async (startOrPeriod?: string, endDate?: string) => {
+        // this page picks a month: the filter bar sends MMYYYY and no end date (which used to load nothing at all)
+        const month = endDate ? null : periodDates(startOrPeriod);
+        const start = month?.start ?? startOrPeriod;
+        const end = month?.end ?? endDate;
         if (!start || !end) return;
         setLoading(true);
         try {

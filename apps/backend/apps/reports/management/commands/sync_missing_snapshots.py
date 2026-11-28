@@ -1,30 +1,18 @@
 from django.core.management.base import BaseCommand
-from datetime import date
-from apps.billing.models import SaleInvoice
-from apps.reports.gst_snapshot_service import create_sale_snapshots
-from apps.reports.models import GSTTransactionSnapshot
+
+from apps.core.models import Outlet
+from apps.reports.gst_snapshot_service import ensure_gst_snapshots
+
 
 class Command(BaseCommand):
-    help = 'Syncs missing GSTTransactionSnapshots for SaleInvoices'
+    help = ('Add the GST snapshot of every finished document that has none (sales, returns, purchases, purchase '
+            'returns), all dates, all outlets. Existing rows are not changed: see rebuild_gst_snapshots.')
 
     def handle(self, *args, **options):
-        # We check all active sales that don't have a snapshot.
-        # Alternatively, we just check today's date for efficiency.
-        today = date.today()
-        invoices = SaleInvoice.objects.filter(is_return=False)
-        
-        import logging
-        logger = logging.getLogger(__name__)
-        count = 0
-        for inv in invoices:
-            try:
-                exists = GSTTransactionSnapshot.objects.filter(document_id=inv.id, transaction_type='sale').exists()
-                if not exists:
-                    create_sale_snapshots(inv)
-                    count += 1
-                    self.stdout.write(f"Created snapshot for Invoice {inv.invoice_no}")
-            except Exception as e:
-                logger.exception(f"Failed to create GST snapshot for SaleInvoice ID {inv.id}: {str(e)}")
-                self.stderr.write(f"Error processing Invoice ID {inv.id}: {str(e)}")
-
-        self.stdout.write(self.style.SUCCESS(f"Total missing snapshots created: {count}"))
+        failed = 0
+        for outlet in Outlet.objects.all():
+            failures = ensure_gst_snapshots(outlet)
+            failed += len(failures)
+            for kind, document_id, error in failures:
+                self.stderr.write(f"{outlet.name}: {kind} {document_id}: {error}")
+        self.stdout.write(self.style.SUCCESS(f"Done. Documents that could not be added: {failed}"))

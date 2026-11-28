@@ -296,7 +296,8 @@ class GSTR2BSyncView(APIView):
             if auth:
                 auth.active = False
                 auth.save(update_fields=['active'])
-            return Response({"error_code": "OTP_REQUIRED", "message": "Taxpayer session expired."}, status=401)
+            # 409, not 401: a 401 logs the user out of the app
+            return Response({"code": "OTP_REQUIRED", "error_code": "OTP_REQUIRED", "message": "Taxpayer session expired."}, status=409)
             
         period = request.data.get('period')
         if not period or not (len(period) == 6 and period.isdigit()):
@@ -353,7 +354,8 @@ class GSTR2BStatusView(APIView):
             if auth:
                 auth.active = False
                 auth.save(update_fields=['active'])
-            return Response({"error_code": "OTP_REQUIRED", "message": "Taxpayer session expired."}, status=401)
+            # 409, not 401: a 401 logs the user out of the app
+            return Response({"code": "OTP_REQUIRED", "error_code": "OTP_REQUIRED", "message": "Taxpayer session expired."}, status=409)
 
         job = GSTR2BImportJob.objects.filter(
             outlet=outlet,
@@ -394,7 +396,8 @@ class GSTR2BReconciliationRunView(APIView):
             if auth:
                 auth.active = False
                 auth.save(update_fields=['active'])
-            return Response({"error_code": "OTP_REQUIRED", "message": "Taxpayer session expired."}, status=401)
+            # 409, not 401: a 401 logs the user out of the app
+            return Response({"code": "OTP_REQUIRED", "error_code": "OTP_REQUIRED", "message": "Taxpayer session expired."}, status=409)
 
         try:
             # We are running it synchronously here because it's a lightweight advisory run for now.
@@ -408,7 +411,8 @@ class GSTR2BReconciliationRunView(APIView):
         except TaxpayerSessionExpiredException:
             auth.active = False
             auth.save(update_fields=['active'])
-            return Response({"error_code": "OTP_REQUIRED", "message": "Taxpayer session expired."}, status=401)
+            # 409, not 401: a 401 logs the user out of the app
+            return Response({"code": "OTP_REQUIRED", "error_code": "OTP_REQUIRED", "message": "Taxpayer session expired."}, status=409)
         except ValueError as e:
             return Response({"error": str(e)}, status=400)
         except Exception as e:
@@ -453,10 +457,11 @@ class GSTR1InvoicesView(APIView):
             end_val = end_date if (' ' in str(end_date) or 'T' in str(end_date)) else f"{end_date} 23:59:59"
             filter_kwargs['invoice_date__lte'] = end_val
 
-        sale_invoices = SaleInvoice.objects.filter(**filter_kwargs).select_related('customer').order_by('-invoice_date', 'invoice_no')
+        all_in_range = SaleInvoice.objects.filter(**filter_kwargs)
+        sale_invoices = all_in_range.filter(is_cancelled=False).select_related('customer').order_by('-invoice_date', 'invoice_no')
 
         results = []
-        if sale_invoices.exists():
+        if all_in_range.exists():
             for inv in sale_invoices:
                 customer = inv.customer
                 cust_gstin = customer.gstin.strip() if customer and customer.gstin else ""
@@ -653,6 +658,7 @@ class GSTR2AWarningView(APIView):
         from apps.purchases.models import PurchaseInvoice
         local_invoices = PurchaseInvoice.objects.filter(
             outlet=outlet,
+            status='POSTED',
             invoice_date__month=month,
             invoice_date__year=year
         ).select_related('distributor')
@@ -661,17 +667,19 @@ class GSTR2AWarningView(APIView):
         from apps.reports.models import GSTR2BData
         from apps.gst.services.reconciliation import normalize_invoice_number
         
+        # a supplier AND a number: matching the number alone marked supplier A's "101" uploaded because B had one
         live_2b = GSTR2BData.objects.filter(
             outlet=outlet,
             period=fp
-        ).values_list('invoice_number', flat=True)
-        live_inums = set([normalize_invoice_number(num) for num in live_2b])
+        ).values_list('supplier_gstin', 'invoice_number')
+        live_keys = {((gstin or '').strip().upper(), normalize_invoice_number(num)) for gstin, num in live_2b}
                 
         # 3. Perform on-the-fly comparison
         results = []
         for inv in local_invoices:
             norm_inv = normalize_invoice_number(inv.invoice_no)
-            portal_status = "UPLOADED" if norm_inv in live_inums else "PENDING_SUPPLIER_UPLOAD"
+            gstin = ((inv.distributor.gstin if inv.distributor else '') or '').strip().upper()
+            portal_status = "UPLOADED" if (gstin, norm_inv) in live_keys else "PENDING_SUPPLIER_UPLOAD"
             
             pr_taxable = float(inv.taxable_amount or 0)
             pr_itc = float(inv.gst_amount or 0) + float(inv.cess_amount or 0)
@@ -690,8 +698,7 @@ class GSTR1ValidationView(APIView):
     permission_classes = [CanAccessReports]
 
     def get(self, request, mmyyyy):
-        from apps.core.utils import get_user_outlet
-        outlet = get_user_outlet(request) if hasattr(request, 'user') else getattr(request.user, 'outlet', None)
+        outlet = getattr(request.user, 'outlet', None)
         if not outlet:
             return Response({"error": "No assigned outlet."}, status=403)
             
@@ -700,6 +707,8 @@ class GSTR1ValidationView(APIView):
             
         # We query snapshots by the exact period format 'MMYYYY'
         from apps.reports.models import GSTTransactionSnapshot
+        from apps.reports.gst_snapshot_service import ensure_period_snapshots
+        ensure_period_snapshots(outlet, mmyyyy)
         snapshots = GSTTransactionSnapshot.objects.filter(
             outlet=outlet,
             period=mmyyyy,
@@ -709,17 +718,12 @@ class GSTR1ValidationView(APIView):
         warnings = []
         for snap in snapshots:
             snap_json = snap.snapshot_json
-            inv_no = snap.transaction_number
-            for item in snap_json.get('items', []):
-                hsn = item.get('hsn_sc')
-                rt = item.get('rt')
-                if rt is None:
-                    warnings.append({"invoice_no": inv_no, "issue": "Missing tax rate"})
-                if not hsn or str(hsn).strip() == "":
+            inv_no = snap.document_number
+            for item in snap_json.get('hsn_summary', {}).values():
+                if (item.get('hsn_code') or '0000') == '0000':
                     warnings.append({"invoice_no": inv_no, "issue": "Missing HSN code"})
             
-            pos = snap_json.get('pos')
-            if not pos:
+            if not snap_json.get('pos'):
                 warnings.append({"invoice_no": inv_no, "issue": "Missing Place of Supply"})
                 
         # Deduplicate warnings

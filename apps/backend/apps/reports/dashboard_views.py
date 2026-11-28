@@ -1,13 +1,18 @@
 import json
+from datetime import date, timedelta
 from decimal import Decimal
 from django.http import JsonResponse, HttpResponse
 from rest_framework.views import APIView
-from apps.core.permissions import CanAccessReports
+from apps.core.permissions import CanAccessReports, CanExportGST
+from apps.reports.gst_snapshot_service import (ensure_gst_snapshots, ensure_period_snapshots, incomplete_notice,
+                                               source_documents)
 from rest_framework.response import Response
 
 from apps.core.models import Outlet
-from apps.reports.models import GSTTransactionSnapshot, ITCReconciliationRun, ITCReconciliationResult, DeferredITCEntry
+from apps.reports.models import (GSTTransactionSnapshot, ITCReconciliationRun, ITCReconciliationResult, DeferredITCEntry,
+                                 MISMATCH_STATUSES)
 from apps.reports.gstr_builders import GSTR1Builder, GSTR3BBuilder
+from apps.reports.itc import left_out_notice
 from apps.reports.gstr2b_service import GSTR2BService
 
 def get_current_outlet(request):
@@ -24,12 +29,25 @@ class GSTPeriodsView(APIView):
         from django.core.cache import cache
         from django.db.models import Count, Max
 
+        # The last two months are completed first, so the month being filed is judged on all its documents. Older
+        # months are listed from their documents and completed when they are opened.
+        today = date.today()       # USE_TZ is off: timestamps are naive IST (timezone.localdate() raises)
+        previous = today.replace(day=1) - timedelta(days=1)
+        ensure_gst_snapshots(outlet, previous.replace(day=1), today)
+
         # Unique periods from snapshots, each with a fingerprint of its data (how many rows, when last changed)
         fingerprints = {
             row['period']: (row['n'], row['last'])
             for row in GSTTransactionSnapshot.objects.filter(outlet=outlet).values('period').annotate(n=Count('id'), last=Max('updated_at'))
         }
-        periods = sorted(fingerprints, reverse=True)       # same order as the old ORDER BY period DESC
+        listed = set(fingerprints)
+        date_fields = {'sale': 'invoice_date', 'sales_return': 'return_date', 'purchase': 'invoice_date', 'purchase_return': 'date'}
+        for kind, documents, _build in source_documents(outlet):
+            plain = documents.prefetch_related(None)
+            # sales are stamped with a time: their month is the local one (`dates()` fails on a datetime column)
+            months = plain.datetimes(date_fields[kind], 'month') if kind == 'sale' else plain.dates(date_fields[kind], 'month')
+            listed |= {d.strftime('%m%Y') for d in months if d}
+        periods = sorted(listed, key=lambda p: (p[2:], p[:2]), reverse=True)     # newest first (MMYYYY text is not)
 
         result = []
         for p in periods:
@@ -37,6 +55,9 @@ class GSTPeriodsView(APIView):
             # used to build them for EVERY period ever on every visit. The answer is remembered per period while the
             # period's snapshots are unchanged (closed months: built once), for at most 5 minutes because GSTR-3B also
             # reads ITC deferrals and write-offs, which the fingerprint does not cover.
+            if p not in fingerprints:
+                result.append({"period": p, "status": "draft"})     # nothing built yet: not checked
+                continue
             n, last = fingerprints[p]
             key = f"gst:period-status:v1:{outlet.id}:{outlet.gstin}:{p}:{n}:{last.isoformat() if last else ''}"
             status = None
@@ -74,30 +95,8 @@ class GSTSummaryView(APIView):
         end = request.query_params.get('end_date') or request.query_params.get('end') or request.query_params.get('to')
         return_type = request.query_params.get('return_type')
 
-        # Ensure any SaleInvoices in this date range have up-to-date GST snapshots
-        try:
-            from apps.billing.models import SaleInvoice
-            from apps.reports.gst_snapshot_service import create_sale_snapshots
-            inv_qs = SaleInvoice.objects.filter(outlet=outlet, is_return=False)
-            if start:
-                inv_qs = inv_qs.filter(invoice_date__gte=start)
-            if end:
-                inv_qs = inv_qs.filter(invoice_date__lte=end)
-            
-            existing_snap_ids = set(
-                GSTTransactionSnapshot.objects.filter(
-                    outlet=outlet,
-                    transaction_type='sale'
-                ).values_list('document_id', flat=True)
-            )
-            for inv in inv_qs:
-                if inv.id not in existing_snap_ids:
-                    try:
-                        create_sale_snapshots(inv)
-                    except Exception:
-                        pass
-        except Exception:
-            pass
+        # every finished document of the dates has its GST row before the totals are read
+        notice = incomplete_notice(ensure_gst_snapshots(outlet, start, end))
 
         # GSTR-1
         b1 = GSTR1Builder(outlet.gstin, period=None, start_date=start, end_date=end)
@@ -123,13 +122,15 @@ class GSTSummaryView(APIView):
             'total': osup_det.get('iamt', 0) + osup_det.get('camt', 0) + osup_det.get('samt', 0)
         }
         
-        itc_net_data = payload3.get('itc_elg', {}).get('itc_net', {})
-        net_itc = {
-            'igst': itc_net_data.get('iamt', 0),
-            'cgst': itc_net_data.get('camt', 0),
-            'sgst': itc_net_data.get('samt', 0),
-            'total': itc_net_data.get('iamt', 0) + itc_net_data.get('camt', 0) + itc_net_data.get('samt', 0)
-        }
+        # net ITC = available (table 4A) less reversed (4B). It was read from a key the builder never writes: always 0.
+        itc = payload3.get('itc_elg', {})
+
+        def net(key):
+            return (sum(row.get(key, 0) for row in itc.get('itc_avl', []))
+                    - sum(row.get(key, 0) for row in itc.get('itc_rev', [])))
+
+        net_itc = {'igst': net('iamt'), 'cgst': net('camt'), 'sgst': net('samt')}
+        net_itc['total'] = net_itc['igst'] + net_itc['cgst'] + net_itc['sgst']
         
         cash_payable = {
             'igst': max(0, outward_tax['igst'] - net_itc['igst']),
@@ -190,6 +191,14 @@ class GSTSummaryView(APIView):
             info = m1_info + m3_info
             is_valid = m1.get('is_valid_for_export', True) and m3.get('is_valid_for_export', True)
 
+        if notice:
+            blocking = blocking + [{"code": "GST-INCOMPLETE", "message": notice}]
+            is_valid = False
+
+        not_claimed = left_out_notice(getattr(b3, 'itc_left_out', None))
+        if not_claimed and return_type != 'gstr1':
+            warnings = warnings + [{"code": "GST-ITC-NO-GSTIN", "message": not_claimed}]       # does not block
+
         return Response({
             "gstr1": {
                 "b2b_total": b2b_total,
@@ -226,7 +235,7 @@ class GSTReconciliationView(APIView):
         if not outlet:
             return Response({"error": "No outlet found"}, status=404)
             
-        run = ITCReconciliationRun.objects.filter(outlet=outlet, period=fp).last()
+        run = ITCReconciliationRun.objects.filter(outlet=outlet, period=fp).order_by('-run_date').first()
         if not run:
             return Response({
                 "summary": {"matched_count": 0, "matched_tax_amount": 0, "missing_in_2b_count": 0, "missing_in_2b_tax_amount": 0, "mismatched_count": 0, "mismatched_tax_amount": 0},
@@ -239,7 +248,7 @@ class GSTReconciliationView(APIView):
         
         matched = results.filter(match_status='MATCHED')
         missing = results.filter(match_status='MISSING_IN_2B')
-        mismatched = results.filter(match_status='MISMATCHED')
+        mismatched = results.filter(match_status__in=MISMATCH_STATUSES)
         
         def get_tax(qs):
             total = 0
@@ -263,7 +272,8 @@ class GSTReconciliationView(APIView):
         top_mismatches = []
         for r in mismatched:
             tax = get_tax([r])
-            for reason in r.mismatch_reasons:
+            reasons = r.mismatch_reasons or [r.match_status]
+            for reason in reasons:
                 breakdown[reason] = breakdown.get(reason, 0) + 1
             
             top_mismatches.append({
@@ -272,7 +282,7 @@ class GSTReconciliationView(APIView):
                 "invoice_date": r.purchase_snapshot.document_date if r.purchase_snapshot else "",
                 "taxable_value": sum(d.get('taxable_amount', 0) for d in r.purchase_snapshot.snapshot_json.get('items_by_rate', {}).values()) if r.purchase_snapshot else 0,
                 "tax_amount": tax,
-                "mismatch_reason": ", ".join(r.mismatch_reasons)
+                "mismatch_reason": ", ".join(reasons)
             })
             
         top_mismatches = sorted(top_mismatches, key=lambda x: x['tax_amount'], reverse=True)[:5]
@@ -304,23 +314,29 @@ class GSTReconciliationView(APIView):
         })
 
 class GSTExportView(APIView):
-    permission_classes = [CanAccessReports]
+    permission_classes = [CanExportGST]
     
     def get(self, request, fp, export_type):
         outlet = get_current_outlet(request)
         if not outlet:
             return Response({"error": "No outlet found"}, status=404)
             
+        notice = incomplete_notice(ensure_period_snapshots(outlet, fp))
+        if notice and export_type != 'reconciliation':
+            return Response({"error": notice, "detail": notice}, status=422)     # never hand out a return with gaps
+
         if export_type in ['gstr1', 'gstr1_json']:
             b = GSTR1Builder(outlet.gstin, fp)
             payload = b.generate_json()
-            response = HttpResponse(json.dumps(payload, indent=2), content_type='application/json')
+            payload.pop('_metadata', None)       # our own validation notes are not part of the return file
+            response = HttpResponse(json.dumps(payload, indent=2, default=float), content_type='application/json')
             response['Content-Disposition'] = f'attachment; filename="gstr1_{fp}.json"'
             return response
-        elif export_type == 'gstr3b':
+        elif export_type in ['gstr3b', 'gstr3b_json']:
             b = GSTR3BBuilder(outlet.gstin, fp)
             payload = b.generate_json()
-            response = HttpResponse(json.dumps(payload, indent=2), content_type='application/json')
+            payload.pop('_metadata', None)
+            response = HttpResponse(json.dumps(payload, indent=2, default=float), content_type='application/json')
             response['Content-Disposition'] = f'attachment; filename="gstr3b_{fp}.json"'
             return response
         elif export_type == 'reconciliation':
@@ -331,7 +347,7 @@ class GSTExportView(APIView):
             writer = csv.writer(response)
             writer.writerow(['GSTIN', 'Invoice No', 'Status', 'Reasons'])
             
-            run = ITCReconciliationRun.objects.filter(outlet=outlet, period=fp).last()
+            run = ITCReconciliationRun.objects.filter(outlet=outlet, period=fp).order_by('-run_date').first()
             if run:
                 results = ITCReconciliationResult.objects.filter(run=run)
                 for r in results:

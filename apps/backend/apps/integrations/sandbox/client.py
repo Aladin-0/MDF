@@ -86,19 +86,8 @@ class SandboxAPIClient:
             'content-type': 'application/json'
         }
 
-        # Credential Debugger: Print masked API variables being sent.
-        masked_key = f"{self.api_key[:6]}***{self.api_key[-4:]}" if self.api_key else "None"
-        masked_secret = f"{self.api_secret[:6]}***{self.api_secret[-4:]}" if self.api_secret else "None"
-        config = SandboxConfiguration.objects.filter(active=True).first()
-        einvoice_username = config.einvoice_username if config else "None"
-        masked_username = f"{einvoice_username[:3]}***" if einvoice_username and einvoice_username != "None" else "None"
-        
-        logger.warning(f"Auth Attempt - Platform API Key: {masked_key}, API Secret: {masked_secret}, Taxpayer Username: {masked_username}")
-
         try:
             response = self.session.post(url, headers=headers, timeout=10)
-            if response.status_code == 401:
-                logger.error(f"Sandbox 401 Unauthorized Body: {response.text}")
             response.raise_for_status()
             data = response.json()
             
@@ -135,10 +124,8 @@ class SandboxAPIClient:
             req_headers.update(headers)
 
         try:
-            logger.error(f"SANDBOX REQUEST START: {method} {url}")
-            if kwargs.get('json'):
-                logger.error(f"SANDBOX REQUEST PAYLOAD: {kwargs.get('json')}")
-            
+            logger.info(f"Sandbox request: {method} {endpoint}")       # never the payload: it holds invoices and customers
+
             response = self.session.request(
                 method=method,
                 url=url,
@@ -147,8 +134,7 @@ class SandboxAPIClient:
                 **kwargs
             )
             
-            logger.error(f"SANDBOX RESPONSE STATUS: {response.status_code}")
-            logger.error(f"SANDBOX RESPONSE TEXT: {response.text}")
+            logger.info(f"Sandbox response: {response.status_code} for {method} {endpoint}")
             
             response.raise_for_status()
             return response.json()

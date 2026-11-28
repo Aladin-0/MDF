@@ -11,7 +11,7 @@ path's row-level tamper check with a misleading "Security Block" error.
 ``resolve_item_amounts`` derives whatever is missing from what *was* sent, deterministically,
 using exact Decimals (banker's rounding to paise, the same rule the POS uses).
 """
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_FLOOR
 from typing import Any, Dict, Optional
 
 CENT = Decimal('0.01')
@@ -58,6 +58,22 @@ def bill_discount_rupees(value: Any) -> Optional[Decimal]:
     except (InvalidOperation, ValueError, TypeError):
         return None
     return amount if amount > 0 else None
+
+
+def split_tax(gst: Decimal, interstate: bool):
+    """``(cgst, sgst, igst)`` for a line's GST. CGST takes the half rounded down, SGST the rest, so they add back exactly."""
+    if interstate:
+        return Decimal('0'), Decimal('0'), gst
+    cgst = (gst / 2).quantize(CENT, rounding=ROUND_FLOOR)
+    return cgst, gst - cgst, Decimal('0')
+
+
+def header_rates(max_rate: Decimal, interstate: bool):
+    """The bill header's ``(cgst, sgst, igst)`` RATE columns (the highest rate on the bill). These are percentages, never amounts."""
+    rate = max_rate if max_rate > 0 else Decimal('0')
+    if interstate:
+        return Decimal('0'), Decimal('0'), rate
+    return rate / 2, rate / 2, Decimal('0')
 
 
 def line_amounts_before_bill_discount(item_data: Dict[str, Any], rate: Any, billed_qty: Decimal,

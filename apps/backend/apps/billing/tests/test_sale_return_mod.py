@@ -39,7 +39,7 @@ class SaleReturnModTests(TestCase):
     def test_sale_return_revise_logs_diff(self):
         self.client.force_authenticate(user=self.admin)
         url = reverse('sales-return-detail', kwargs={'pk': self.sale_return.id}) + f'?outletId={self.outlet.id}'
-        payload = {'outletId': str(self.outlet.id), 'reason': 'Expired Item', 'refundMode': 'cash', 'totalAmount': '100.00', 'revisionReasonCode': 'correction', 'revisionReasonText': 'Wrong quantity', 'items': [{'id': str(self.return_item.id), 'originalSaleItemId': str(self.sale_item.id), 'batchId': str(self.batch.id), 'productName': 'Dolo 650', 'qtyReturned': 10, 'returnRate': '10.00', 'totalAmount': '100.00'}]}
+        payload = {'outletId': str(self.outlet.id), 'reason': 'Expired Item', 'refundMode': 'cash', 'totalAmount': '100.00', 'revisionReasonCode': 'correction', 'revisionReasonText': 'Wrong quantity', 'items': [{'id': str(self.return_item.id), 'originalSaleItemId': str(self.sale_item.id), 'batchId': str(self.batch.id), 'productName': 'Dolo 650', 'qtyReturned': 100, 'returnRate': '10.00', 'totalAmount': '100.00'}]}
         resp = self.client.put(url, payload, format='json')
         self.assertEqual(resp.status_code, 200, resp.data)
         self.sale_return.refresh_from_db()

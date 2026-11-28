@@ -5,8 +5,7 @@ import hashlib
 from datetime import datetime
 from django.http import HttpResponse, JsonResponse
 from rest_framework.views import APIView
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound
 
 from reportlab.lib.pagesizes import A4
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
@@ -16,10 +15,13 @@ from reportlab.lib import colors
 from apps.core.models import Outlet
 from apps.reports.models import GSTExportAudit, ITCReconciliationRun, ITCReconciliationResult, DeferredITCEntry
 from apps.reports.gstr_builders import GSTR1Builder, GSTR3BBuilder
+from apps.reports.gst_snapshot_service import ensure_period_snapshots, incomplete_notice
+from apps.reports.models import MISMATCH_STATUSES
+from apps.core.permissions import CanExportGST
 
 class CAWorkingPaperPDFExportView(APIView):
     # Requires authentication and permission
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanExportGST]
 
     def get_current_outlet(self, request):
         return getattr(request.user, 'outlet', None)
@@ -29,10 +31,9 @@ class CAWorkingPaperPDFExportView(APIView):
         if not outlet:
             raise NotFound(detail="No outlet found")
             
-        is_admin_or_super = getattr(request.user, 'role', '') in ('admin', 'super_admin')
-        can_export = getattr(request.user, 'can_export_gst', False)
-        if not (is_admin_or_super or can_export):
-            raise PermissionDenied(detail="Missing GST export permission")
+        notice = incomplete_notice(ensure_period_snapshots(outlet, fp))
+        if notice:
+            return JsonResponse({"error": notice, "detail": notice}, status=422)
 
         # 1. GSTR-1 Builder (for Liability and Validation Issues)
         b1 = GSTR1Builder(outlet.gstin, fp)
@@ -49,7 +50,7 @@ class CAWorkingPaperPDFExportView(APIView):
         payload_3b = b3b.generate_json()
         
         # 3. Recon Status
-        recon_run = ITCReconciliationRun.objects.filter(outlet=outlet, period=fp).last()
+        recon_run = ITCReconciliationRun.objects.filter(outlet=outlet, period=fp).order_by('-run_date').first()
         matched_count = 0
         mismatched_count = 0
         missing_in_2b_count = 0
@@ -57,7 +58,7 @@ class CAWorkingPaperPDFExportView(APIView):
         if recon_run:
             results = ITCReconciliationResult.objects.filter(run=recon_run)
             matched_count = results.filter(match_status='MATCHED').count()
-            mismatched_count = results.filter(match_status='MISMATCHED').count()
+            mismatched_count = results.filter(match_status__in=MISMATCH_STATUSES).count()
             missing_in_2b_count = results.filter(match_status='MISSING_IN_2B').count()
         deferred_count = DeferredITCEntry.objects.filter(purchase_invoice__outlet=outlet, original_period=fp).count()
 
@@ -69,7 +70,7 @@ class CAWorkingPaperPDFExportView(APIView):
         
         # Create initial audit log to get ID
         timestamp = datetime.now()
-        source_json_hash = hashlib.sha256(json.dumps(payload_3b, sort_keys=True).encode()).hexdigest()
+        source_json_hash = hashlib.sha256(json.dumps(payload_3b, sort_keys=True, default=float).encode()).hexdigest()
         audit = GSTExportAudit.objects.create(
             actor=request.user if request.user.is_authenticated else None,
             outlet=outlet,

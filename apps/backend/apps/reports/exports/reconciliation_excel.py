@@ -5,15 +5,15 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment
 from django.http import HttpResponse
 from rest_framework.views import APIView
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound
 
 from apps.core.models import Outlet
-from apps.reports.models import GSTExportAudit, ITCReconciliationRun, ITCReconciliationResult
+from apps.reports.models import GSTExportAudit, ITCReconciliationRun, ITCReconciliationResult, MISMATCH_STATUSES
+from apps.core.permissions import CanExportGST
 
 class ReconciliationExcelExportView(APIView):
     # Requires authentication and permission
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanExportGST]
 
     def get_current_outlet(self, request):
         return getattr(request.user, 'outlet', None)
@@ -23,12 +23,7 @@ class ReconciliationExcelExportView(APIView):
         if not outlet:
             raise NotFound(detail="No outlet found")
             
-        is_admin_or_super = getattr(request.user, 'role', '') in ('admin', 'super_admin')
-        can_export = getattr(request.user, 'can_export_gst', False)
-        if not (is_admin_or_super or can_export):
-            raise PermissionDenied(detail="Missing GST export permission")
-
-        run = ITCReconciliationRun.objects.filter(outlet=outlet, period=fp).last()
+        run = ITCReconciliationRun.objects.filter(outlet=outlet, period=fp).order_by('-run_date').first()
         if not run:
             raise NotFound(detail="No reconciliation run found for this period")
 
@@ -66,7 +61,7 @@ class ReconciliationExcelExportView(APIView):
         matched = results.filter(match_status='MATCHED').count()
         missing_2b = results.filter(match_status='MISSING_IN_2B').count()
         missing_pr = results.filter(match_status='MISSING_IN_PR').count()
-        mismatched = results.filter(match_status='MISMATCHED').count()
+        mismatched = results.filter(match_status__in=MISMATCH_STATUSES).count()
         
         ws_summary.append(["Total Invoices Matched", matched])
         ws_summary.append(["Total Mismatched (Value / Tax discrepancies)", mismatched])

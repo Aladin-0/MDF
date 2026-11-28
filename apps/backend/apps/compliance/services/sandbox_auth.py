@@ -71,7 +71,7 @@ class SandboxAuthService:
         
         response = requests.post(SandboxAuthService.NIC_AUTH_URL, headers=headers, json=payload, timeout=SANDBOX_TIMEOUT)
         if response.status_code != 200:
-            print(f"Sandbox NIC Auth Failed: {response.text}")
+            print(f"Sandbox NIC Auth Failed: HTTP {response.status_code}")
         response.raise_for_status()
         
         data = response.json()
@@ -113,7 +113,7 @@ class SandboxAuthService:
         url = "https://api.sandbox.co.in/gst/compliance/e-way-bill/tax-payer/authenticate"
         response = requests.post(url, headers=headers, json=payload, timeout=SANDBOX_TIMEOUT)
         if response.status_code != 200:
-            print(f"Sandbox NIC EWB Auth Failed: {response.text}")
+            print(f"Sandbox NIC EWB Auth Failed: HTTP {response.status_code}")
         response.raise_for_status()
         
         data = response.json()

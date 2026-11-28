@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { Eye, EyeOff, TrendingUp, Truck } from 'lucide-react';
 import { useBillingStore } from '@/store/billingStore';
 import { useAuthStore } from '@/store/authStore';
+import { isInterstate as isInterstateBill } from '@/lib/gstState';
 import { canViewBillingMargins } from '@/lib/access';
 import { calculateTotalMargin } from '@/lib/billingMarginUtils';
 import { cn } from '@/lib/utils';
@@ -61,10 +62,8 @@ export function TotalsSheet({ open, onClose }: { open: boolean; onClose: () => v
     const canSeeMargins = canViewBillingMargins(activeStaff?.role);          // may the role see them at all (shows the eye)
     const showMargin = canSeeMargins && showMarginInfo;
 
-    // inter-state: same rule as the desktop rail (customer's state differs from the outlet's)
-    const outletState = outlet?.state || outlet?.stateCode || '';
-    const customerState = draft.customerLedger?.state || draft.customerLedger?.stateCode || draft.customer?.state || draft.customer?.stateCode || '';
-    const isInterstate = customerState ? customerState.toLowerCase() !== outletState.toLowerCase() : false;
+    // inter-state: the same rule as the desktop rail and the server (lib/gstState)
+    const isInterstate = isInterstateBill(outlet, draft.customer, draft.customerLedger);
 
     const commitPct = (raw: string) => {
         setExtraDiscountPct(Number(Math.min(100, Math.max(0, parseFloat(raw) || 0)).toFixed(2)));

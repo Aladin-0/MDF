@@ -161,8 +161,11 @@ class SaleInvoice(models.Model):
 
     def clean(self):
         """Validate invoice amounts and payment splits."""
-        if self.customer and getattr(self.customer, 'state_code', None) and self.outlet and getattr(self.outlet, 'state_code', None):
-            self.is_interstate = (self.customer.state_code != self.outlet.state_code)
+        # The tax type is what the bill carries (apps/core/gst_state.py). It used to be re-derived here from
+        # Customer.state_code, which defaults to '27', so every save could overwrite the decision made when billing.
+        if self.outlet_id:
+            from apps.core.gst_state import bill_is_interstate
+            self.is_interstate = bill_is_interstate(self)
 
         # Validate payment split sums to amount_paid
         # Use Decimal(str(...)) coercion so that float, int, or Decimal inputs all work safely.

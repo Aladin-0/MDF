@@ -8,6 +8,7 @@ import { format, addDays, differenceInDays } from 'date-fns';
 import type { PurchaseItemFormData } from '@/types';
 import { normalizeExpiryDate } from '@/utils/payloadBuilders';
 import { parsePkg, pkgOrZero } from '@/lib/purchasePack';
+import { isInterstate } from '@/lib/gstState';
 import { hasQuantity } from '@/lib/purchaseLine';
 
 export const normalizeExpiry = normalizeExpiryDate;
@@ -214,6 +215,6 @@ export function computePurchaseTotals({ items, invoiceDiscount: rawDiscount, fre
     };
 }
 
-/** Does the party's state differ from the outlet's? (Both must be known.) */
-export const isInterstateSupply = (partyState?: string | null, outletState?: string | null): boolean =>
-    !!(partyState && outletState && partyState.trim().toLowerCase() !== outletState.trim().toLowerCase());
+/** Is this purchase inter-state? The party's GSTIN, else their state, against the outlet's (rule in lib/gstState). */
+export const isInterstateSupply = (partyState?: string | null, outletState?: string | null, partyGstin?: string | null): boolean =>
+    !!outletState && isInterstate({ state: outletState }, { state: partyState, gstin: partyGstin });

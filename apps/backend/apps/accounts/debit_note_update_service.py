@@ -8,6 +8,7 @@ from apps.accounts.models import DebitNote, DebitNoteItem
 from apps.inventory.models import Batch
 from apps.purchases.models import PurchaseInvoice, PurchaseItem
 from apps.accounts.journal_service import post_debit_note
+from apps.purchases.line_value import return_rates
 # removed import
 
 logger = logging.getLogger(__name__)
@@ -138,13 +139,20 @@ def atomic_debit_note_update(debit_note_id: str, outlet_id: str, payload: dict, 
                 raise ValidationError(f"Cannot return {qty_to_return_strips} strips of '{item_data.get('product_name')}'. Maximum allowed is {max_allowed}.")
 
         # Retrieve original rate or fallback to batch purchase_rate
-        original_rate = pi_lines[0].purchase_rate if pi_lines else batch.purchase_rate
+        # the same rate the return was first priced at (after the bill's discounts). The raw purchase rate was used
+        # here, so saving a note unchanged raised its value by whatever discount the supplier had given.
+        if pi_lines:
+            source = note.purchase_invoice
+            original_rate = return_rates(source, list(source.items.all()))[pi_lines[0].id]
+        else:
+            original_rate = batch.purchase_rate
         returned_per_batch[str(batch.id)] = returned_in_this_note + qty_to_return_strips
 
         line_subtotal = qty_to_return_strips * original_rate
         # For simplicity, if gst_rate is needed, compute it. Assuming item_data passes gst_rate which is safe to use if it matches original.
         gst_rate = Decimal(str(item_data.get('gst_rate', batch.product.gst_rate if batch.product else 0)))
-        line_gst = line_subtotal * (gst_rate / Decimal('100'))
+        line_subtotal = line_subtotal.quantize(Decimal('0.01'))
+        line_gst = (line_subtotal * (gst_rate / Decimal('100'))).quantize(Decimal('0.01'))
         line_total = line_subtotal + line_gst
 
         server_computed_subtotal += line_subtotal

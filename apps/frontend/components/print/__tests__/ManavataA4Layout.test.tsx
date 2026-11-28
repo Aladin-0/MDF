@@ -90,3 +90,18 @@ describe('totals add up', () => {
         expect(screen.getByText('₹14.29')).toBeInTheDocument();
     });
 });
+
+describe('inter-state bills', () => {
+    it('print one IGST figure, not two halves', () => {
+        render(<ManavataA4Invoice invoice={bill({ igstAmount: 28.57 })} config={serverDefault} />);
+        expect(screen.getByText('IGST')).toBeInTheDocument();
+        expect(screen.queryByText('CGST')).not.toBeInTheDocument();
+        expect(screen.queryByText('SGST')).not.toBeInTheDocument();
+    });
+
+    it('a same-state bill still prints CGST and SGST', () => {
+        render(<ManavataA4Invoice invoice={bill({ igstAmount: 0 })} config={serverDefault} />);
+        expect(screen.getByText('CGST')).toBeInTheDocument();
+        expect(screen.queryByText('IGST')).not.toBeInTheDocument();
+    });
+});

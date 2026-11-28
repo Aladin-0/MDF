@@ -6,6 +6,7 @@ import { RefreshCw, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
+import { format } from 'date-fns';
 import { gstApi } from '@/lib/apiClient';
 import { ReportFilterRibbon } from '@/components/gst/ReportFilterRibbon';
 
@@ -18,7 +19,7 @@ interface GSTR2AWarningRow {
 }
 
 export default function GSTR2APage() {
-  const [period, setPeriod] = useState<string>('082026');
+  const [period, setPeriod] = useState<string>(() => format(new Date(), 'MMyyyy'));
   const [reportType, setReportType] = useState('all');
   const [taxFilter, setTaxFilter] = useState('all');
   
@@ -46,7 +47,7 @@ export default function GSTR2APage() {
     try {
       setLoading(true);
       await loadData();
-      toast.success('Live GSTR-2A data fetched successfully.');
+      toast.success('Refreshed against your last GSTR-2B sync.');
     } catch (e) {
       toast.error('Failed to fetch Live 2A data.');
     } finally {

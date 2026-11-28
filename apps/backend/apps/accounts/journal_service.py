@@ -12,6 +12,7 @@ from django.db import models, transaction
 
 from apps.accounts.models import JournalEntry, JournalLine, Ledger, LedgerGroup
 from apps.accounts.services import LedgerService
+from apps.core.gst_state import decide_supply
 
 logger = logging.getLogger(__name__)
 
@@ -30,23 +31,6 @@ GST_RATE_TO_COMPONENTS = {
 # Standard rates for snapping purchase invoice inferred rates
 STANDARD_GST_RATES = [Decimal('5'), Decimal('12'), Decimal('18'), Decimal('28'), Decimal('40')]
 
-# Outlet home state (Maharashtra). Used as fallback when outlet.state can't be read.
-_DEFAULT_HOME_STATE = 'Maharashtra'
-
-
-def _is_interstate(party_state: str, outlet_state: str) -> bool:
-    """
-    Return True if the transaction is INTERSTATE (→ IGST applies).
-    Return False if INTRASTATE (→ CGST + SGST applies).
-
-    Rules:
-      - Both states must be non-empty for a definitive comparison.
-      - If either state is blank/None → default to INTRASTATE (safe fallback, no IGST crash).
-      - Comparison is case-insensitive and strips whitespace.
-    """
-    if not party_state or not outlet_state:
-        return False  # safe fallback: intrastate
-    return party_state.strip().lower() != outlet_state.strip().lower()
 
 
 def _normalize_ledger_name(s: str) -> str:
@@ -375,19 +359,11 @@ def _build_sale_gst_lines(outlet, sale_invoice):
     sgst_amount = sale_invoice.sgst_amount or Decimal('0')
 
     try:
-        # ── Determine interstate or intrastate ──────────────────────────────
-        outlet_state = getattr(outlet, 'state', '') or ''
-        customer = getattr(sale_invoice, 'customer', None)
-        customer_state = ''
-        if customer:
-            customer_state = getattr(customer, 'state', '') or ''
+        # Inter-state or not is what the bill was taxed as (apps/core/gst_state.py decided it when it was saved)
 
-        interstate = _is_interstate(customer_state, outlet_state)
-
-        if igst_amount > 0 or interstate:
+        if igst_amount > 0:
             # ── INTERSTATE: post to IGST Payable ─────────────────────────
-            # Use invoice-level igst_amount if > 0, otherwise use cgst+sgst total as proxy
-            total_igst = igst_amount if igst_amount > 0 else (cgst_amount + sgst_amount)
+            total_igst = igst_amount
 
             # Determine IGST rate from invoice header field
             igst_rate = sale_invoice.igst or Decimal('0')
@@ -550,111 +526,86 @@ def _build_sale_gst_lines(outlet, sale_invoice):
     return lines
 
 
+def _amounts_by_rate(item_taxes, total):
+    """
+    [(GST rate, amount)] for a bill's tax: `total` (the document's own figure) shared over the rates its lines carry.
+    `item_taxes` are (rate, tax) pairs. Empty when the lines cannot account for the total.
+    """
+    by_rate = {}
+    for rate, tax in item_taxes:
+        if rate and tax and tax > 0:
+            by_rate[rate] = by_rate.get(rate, Decimal('0')) + tax
+    listed = sum(by_rate.values(), Decimal('0'))
+    if listed <= 0 or abs(listed - total) > Decimal('1.00'):
+        return []
+    shares, given = [], Decimal('0')
+    ordered = sorted(by_rate.items())
+    for index, (rate, tax) in enumerate(ordered):
+        amount = total - given if index == len(ordered) - 1 else (total * tax / listed).quantize(Decimal('0.01'))
+        given += amount
+        shares.append((rate, amount))
+    return shares
+
+
+def _input_tax_ledger_lines(outlet, side, shares, interstate):
+    """Journal lines for input tax, one set per rate: IGST Input, or CGST + SGST Input."""
+    lines = []
+    for rate, amount in shares:
+        known = rate in GST_RATE_TO_COMPONENTS if rate else False
+        if interstate:
+            ledger = (_get_ledger_safe(outlet, f'IGST Input {rate.normalize():f}%', 'GST Input (IGST)') if known
+                      else _get_ledger_safe(outlet, 'GST Input (IGST)'))
+            if ledger:
+                lines.append((side, ledger, amount))
+            continue
+        cgst = (amount / 2).quantize(Decimal('0.01'))
+        for label, part in (('CGST', cgst), ('SGST', amount - cgst)):
+            if rate:
+                component = _get_components_safe(rate)[0 if label == 'CGST' else 1]
+                ledger = _get_ledger_safe(outlet, f'{label} Input {component}%', f'GST Input ({label})')
+            else:
+                ledger = _get_ledger_safe(outlet, f'GST Input ({label})')
+            if ledger:
+                lines.append((side, ledger, part))
+    return lines
+
+
 def _build_purchase_gst_lines(outlet, purchase_invoice, gst_amount, distributor_ledger=None):
     """
-    Build GST debit lines for a purchase invoice, using rate-specific ledgers.
+    GST debit lines for a purchase invoice.
 
-    Interstate vs Intrastate determination:
-      - Read outlet.state and distributor_ledger.state.
-      - If distributor_ledger state != outlet state → INTERSTATE → IGST Input only.
-      - If same state or either state is blank → INTRASTATE → CGST + SGST Input.
-
-    Rate strategy:
-      - Infer total GST rate by dividing gst_amount / taxable_amount * 100.
-      - Snap to nearest standard rate (5, 12, 18, 28, 40) within ±1%.
-      - Post to rate-specific ledger; fallback to generic if not found.
-
-    NEVER raises.
+    Inter-state or not: apps/core/gst_state.py (the supplier's GSTIN, then state).
+    Rates: the invoice's tax is shared over the rates of its own lines (a 5% + 18% bill used to be booked as the
+    blended 12%). Only when the lines cannot account for it is one rate inferred from the header.
     """
-    lines = []
     if gst_amount <= 0:
-        return lines
+        return []
 
-    try:
-        # ── Determine interstate or intrastate ──────────────────────────────
-        outlet_state = getattr(outlet, 'state', '') or ''
-        distributor_state = ''
-        if distributor_ledger:
-            distributor_state = getattr(distributor_ledger, 'state', '') or ''
-            
-        # Fallback if ledger state is empty (e.g. legacy ledgers or sync issues)
-        if not distributor_state:
-            distributor = getattr(purchase_invoice, 'distributor', None)
-            if distributor:
-                distributor_state = getattr(distributor, 'state', '') or ''
-            # Hard fallback to linked_distributor
-            elif distributor_ledger and getattr(distributor_ledger, 'linked_distributor', None):
-                distributor_state = distributor_ledger.linked_distributor.state or ''
+    distributor = getattr(purchase_invoice, 'distributor', None) or getattr(distributor_ledger, 'linked_distributor', None)
+    interstate = decide_supply(outlet, distributor, distributor_ledger).interstate
 
-        interstate = _is_interstate(distributor_state, outlet_state)
-
-        # ── Rate inference ──────────────────────────────────────────────────
+    shares = _amounts_by_rate(
+        [(item.gst_rate, item.gst_amount) for item in purchase_invoice.items.all()], gst_amount)
+    if not shares:
         taxable = purchase_invoice.taxable_amount or Decimal('0')
-        snapped_rate = None
+        rate = None
         if taxable > 0:
-            inferred_rate = (gst_amount / taxable * 100).quantize(Decimal('0.01'))
-            snapped_rate = _snap_to_standard_rate(inferred_rate)
+            rate = _snap_to_standard_rate((gst_amount / taxable * 100).quantize(Decimal('0.01')))
+        shares = [(rate, gst_amount)]
+    return _input_tax_ledger_lines(outlet, 'debit', shares, interstate)
 
-        if interstate:
-            # ── INTERSTATE: post to IGST Input ──────────────────────────
-            if snapped_rate and snapped_rate in GST_RATE_TO_COMPONENTS:
-                # For IGST, the full rate = snapped_rate (not halved)
-                igst_ledger = _get_ledger_safe(
-                    outlet, f'IGST Input {snapped_rate}%', 'GST Input (IGST)'
-                )
-            else:
-                igst_ledger = _get_ledger_safe(outlet, 'GST Input (IGST)')
 
-            if igst_ledger:
-                lines.append(('debit', igst_ledger, gst_amount))
-
-        else:
-            # ── INTRASTATE: post to CGST + SGST Input ────────────────────
-            cgst_input = (gst_amount / 2).quantize(Decimal('0.01'))
-            sgst_input = gst_amount - cgst_input
-
-            if snapped_rate:
-                cgst_rate, sgst_rate = _get_components_safe(snapped_rate)
-                cgst_ledger = _get_ledger_safe(
-                    outlet, f'CGST Input {cgst_rate}%', 'GST Input (CGST)'
-                )
-                sgst_ledger = _get_ledger_safe(
-                    outlet, f'SGST Input {sgst_rate}%', 'GST Input (SGST)'
-                )
-            else:
-                cgst_ledger = _get_ledger_safe(outlet, 'GST Input (CGST)')
-                sgst_ledger = _get_ledger_safe(outlet, 'GST Input (SGST)')
-
-            if cgst_ledger:
-                lines.append(('debit', cgst_ledger, cgst_input))
-            if sgst_ledger:
-                lines.append(('debit', sgst_ledger, sgst_input))
-
-    except ValueError:
-        raise
-    except Exception as e:
-        logger.error(
-            f"Purchase {purchase_invoice.id}: error building GST input lines: {e}. "
-            f"Attempting hard fallback."
-        )
-        try:
-            cgst_c = (gst_amount / 2).quantize(Decimal('0.01'))
-            sgst_c = gst_amount - cgst_c
-            cgst_ledger = _get_ledger_safe(outlet, 'GST Input (CGST)')
-            sgst_ledger = _get_ledger_safe(outlet, 'GST Input (SGST)')
-            if cgst_ledger:
-                lines.append(('debit', cgst_ledger, cgst_c))
-            if sgst_ledger:
-                lines.append(('debit', sgst_ledger, sgst_c))
-        except ValueError:
-            raise
-        except Exception as e2:
-            logger.error(
-                f"Purchase {purchase_invoice.id}: hard fallback also failed: {e2}. "
-                f"No GST input lines will be posted."
-            )
-
-    return lines
+def _cess_ledger(outlet):
+    """The ledger for GST compensation cess paid on purchases. No seed creates it: a bill with cess could not be saved."""
+    ledger = _resolve_system_ledger(outlet, 'Cess Account')
+    if ledger:
+        return ledger
+    group = LedgerGroup.objects.filter(outlet=outlet, name__in=['Duties & Taxes', 'Duties and Taxes']).first()
+    if not group:
+        group = LedgerGroup.objects.create(outlet=outlet, name='Duties & Taxes', nature='liability', is_system=True)
+    ledger, _ = Ledger.objects.get_or_create(
+        outlet=outlet, name='Cess Account', defaults={'group': group, 'balance_type': 'Dr', 'is_system': True})
+    return ledger
 
 
 @transaction.atomic
@@ -962,7 +913,7 @@ def post_purchase_invoice(purchase_invoice, distributor_ledger=None):
         # Dr Cess Account
         cess_amount = getattr(purchase_invoice, 'cess_amount', Decimal('0')) or Decimal('0')
         if cess_amount > 0:
-            cess_ledger = _get_ledger(outlet, 'Cess Account')
+            cess_ledger = _cess_ledger(outlet)
             lines.append(('debit', cess_ledger, cess_amount))
 
         # Dr Freight Inward
@@ -1245,6 +1196,67 @@ def reverse_journal(source_type, source_id, outlet_id, narration_prefix='REVERSA
 
 
 @transaction.atomic
+def post_sales_return(sales_return):
+    """
+    Post (or re-post, after an edit) the credit-note journal of one sales return:
+      Dr. Sales Account                 taxable value given back
+      Dr. CGST/SGST or IGST Payable     tax given back, per rate
+      Cr. Cash / UPI / Customer         the amount refunded
+    A return used to reverse the WHOLE sale journal, so returning one strip of ten wiped the entire bill from the books.
+    Nothing is posted when the sale was never journaled, or when its whole journal was already reversed that old way
+    (posting again would take the money out twice).
+    """
+    from apps.billing.utils.return_tax import return_tax_lines
+
+    original = sales_return.original_sale
+    if original is None:
+        return
+    outlet = sales_return.outlet
+    if not JournalEntry.objects.filter(outlet=outlet, source_type='SALE', source_id=original.id).exists():
+        logger.warning(f"Sale {original.id} has no journal; none posted for return {sales_return.id}")
+        return
+    if JournalEntry.objects.filter(outlet=outlet, source_type='RETURN', source_id=original.id).exists():
+        logger.warning(f"Sale {original.id} was already reversed in full; none posted for return {sales_return.id}")
+        return
+
+    for old in JournalEntry.objects.filter(outlet=outlet, source_type='RETURN', source_id=sales_return.id):
+        for line in old.lines.all():
+            LedgerService.update_balance(line.ledger.id, line.credit_amount, line.debit_amount)
+        old.delete()
+
+    tax_lines = return_tax_lines(sales_return)
+    if not tax_lines:
+        return
+
+    lines = [('debit', _get_ledger(outlet, 'Sales Account'), sum(l['taxable'] for l in tax_lines))]
+
+    buckets = {}
+    for l in tax_lines:
+        for kind, label in (('cgst', 'CGST'), ('sgst', 'SGST'), ('igst', 'IGST')):
+            if l[kind] > 0:
+                part = l['rate'] if kind == 'igst' else l['rate'] / 2
+                buckets[(label, part)] = buckets.get((label, part), Decimal('0')) + l[kind]
+    for (label, part), amount in buckets.items():
+        shown = _snap_to_standard_rate(part) if label == 'IGST' else None
+        text = format((shown or part).normalize(), 'f')
+        ledger = _get_ledger_safe(outlet, f'{label} Payable {text}%', f'GST Payable {label}')
+        lines.append(('debit', ledger, amount))
+
+    refund = None
+    if sales_return.refund_mode == 'credit_note' and original.customer:
+        refund = _get_customer_ledger(outlet, original.customer)
+    if refund is None:
+        refund = _get_ledger(outlet, 'UPI Collections' if sales_return.refund_mode == 'upi' else 'Cash')
+    lines.append(('credit', refund, sum(l['value'] for l in tax_lines)))
+
+    entry = JournalEntry.objects.create(
+        outlet=outlet, source_type='RETURN', source_id=sales_return.id, date=sales_return.return_date,
+        # starts with the return number: the customer's bill list reads the first word as the document number
+        narration=f"{sales_return.return_no} Sales Return against {original.invoice_no}")
+    _create_lines_and_update_balances(entry, lines)
+
+
+@transaction.atomic
 def post_debit_note(debit_note, party_ledger=None):
     """
     Post a Purchase Return (Debit Note) to the general ledger.
@@ -1255,8 +1267,9 @@ def post_debit_note(debit_note, party_ledger=None):
     Journal entry:
       Dr. Distributor Ledger (Sundry Creditors)     debit_note.total_amount
       Cr. Purchase Returns Account                  debit_note.subtotal
-      Cr. CGST Input {rate}%                        debit_note.gst_amount / 2
-      Cr. SGST Input {rate}%                        debit_note.gst_amount / 2
+      Cr. CGST + SGST Input {rate}%                 debit_note.gst_amount   [same-state supplier]
+      -- OR --
+      Cr. IGST Input {rate}%                        debit_note.gst_amount   [out-of-state supplier]
     """
     try:
         outlet = debit_note.outlet
@@ -1291,34 +1304,17 @@ def post_debit_note(debit_note, party_ledger=None):
 
         lines.append(('credit', return_ledger, subtotal))
 
-        # 3. Credit the GST Input (Reversing the GST Input originally claimed)
-        # Use rate-specific ledgers with fallback — never raises
+        # 3. Credit the GST Input (reversing what was claimed): IGST for an out-of-state supplier, and per line rate
         if gst_amount > 0:
-            cgst_credit = (gst_amount / Decimal('2')).quantize(Decimal('0.01'))
-            sgst_credit = gst_amount - cgst_credit
-
-            # Infer rate from debit note amounts
-            snapped_rate = None
-            if subtotal > 0:
-                inferred_rate = (gst_amount / subtotal * 100).quantize(Decimal('0.01'))
-                snapped_rate = _snap_to_standard_rate(inferred_rate)
-
-            if snapped_rate:
-                cgst_rate, sgst_rate = _get_components_safe(snapped_rate)
-                cgst_ledger = _get_ledger_safe(
-                    outlet, f'CGST Input {cgst_rate}%', 'GST Input (CGST)'
-                )
-                sgst_ledger = _get_ledger_safe(
-                    outlet, f'SGST Input {sgst_rate}%', 'GST Input (SGST)'
-                )
-            else:
-                cgst_ledger = _get_ledger_safe(outlet, 'GST Input (CGST)')
-                sgst_ledger = _get_ledger_safe(outlet, 'GST Input (SGST)')
-
-            if cgst_ledger:
-                lines.append(('credit', cgst_ledger, cgst_credit))
-            if sgst_ledger:
-                lines.append(('credit', sgst_ledger, sgst_credit))
+            interstate = decide_supply(outlet, debit_note.distributor, party_ledger).interstate
+            shares = _amounts_by_rate(
+                [(i.gst_rate, i.qty * i.rate * i.gst_rate / 100) for i in debit_note.items.all()], gst_amount)
+            if not shares:
+                rate = None
+                if subtotal > 0:
+                    rate = _snap_to_standard_rate((gst_amount / subtotal * 100).quantize(Decimal('0.01')))
+                shares = [(rate, gst_amount)]
+            lines.extend(_input_tax_ledger_lines(outlet, 'credit', shares, interstate))
 
         # Verify double-entry balance
         total_debit = sum(amt for t, _, amt in lines if t == 'debit')

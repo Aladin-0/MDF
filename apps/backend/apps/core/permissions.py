@@ -243,6 +243,22 @@ class CanAccessReports(BasePermission):
         return True
 
 
+class CanExportGST(BasePermission):
+    """
+    Downloading GST returns and reconciliation files (`export_reports` in ACCESS_CONTROL):
+    super_admin / admin, or a staff member with can_export_gst = True.
+    """
+    message = 'Missing GST export permission'
+
+    def has_permission(self, request, view):
+        if not request.user.is_authenticated:
+            return False
+        if not (_is_admin(request.user) or getattr(request.user, 'can_export_gst', False)):
+            return False
+        check_outlet_access(request)
+        return True
+
+
 class CanViewPurchaseRates(BasePermission):
     """
     Allows viewing purchase/cost rates in the API response if:

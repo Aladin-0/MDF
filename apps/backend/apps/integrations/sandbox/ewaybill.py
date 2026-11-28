@@ -1,3 +1,5 @@
+from apps.billing.utils.hsn import line_hsn
+from apps.core.gst_state import decide_supply
 from apps.billing.models import SaleInvoice
 from apps.integrations.sandbox.client import SandboxIntegrationError, SandboxAPIClient
 from apps.compliance.services.sandbox_auth import SandboxAuthService
@@ -16,6 +18,9 @@ def generate_ewb_payload(invoice: SaleInvoice) -> dict:
     """
     outlet = invoice.outlet
     customer = invoice.customer
+
+    # the buyer's state by the one rule (GSTIN, then state). `customer.state_code` defaults to '27' for everyone
+    to_state = int(decide_supply(outlet, customer).party_code or invoice.place_of_supply or outlet.state_code)
 
     payload = {
         "supplyType": "O",
@@ -38,8 +43,8 @@ def generate_ewb_payload(invoice: SaleInvoice) -> dict:
         "toAddr2": "",
         "toPlace": getattr(customer, 'city', "NA") if customer else "NA",
         "toPincode": int(customer.pincode) if customer and getattr(customer, 'pincode', None) and customer.pincode.isdigit() else int(outlet.pincode) if getattr(outlet, 'pincode', None) and outlet.pincode.isdigit() else 400001,
-        "toStateCode": int(customer.state_code) if customer and customer.state_code else int(outlet.state_code),
-        "actualToStateCode": int(customer.state_code) if customer and customer.state_code else int(outlet.state_code),
+        "toStateCode": to_state,
+        "actualToStateCode": to_state,
         "totalValue": _quantize(invoice.taxable_amount),
         "cgstValue": _quantize(invoice.cgst_amount),
         "sgstValue": _quantize(invoice.sgst_amount),
@@ -61,7 +66,7 @@ def generate_ewb_payload(invoice: SaleInvoice) -> dict:
         payload["itemList"].append({
             "productName": item.product_name,
             "productDesc": item.product_name,
-            "hsnCode": str(item.hsn_code) if item.hsn_code else "3004",
+            "hsnCode": line_hsn(item),
             "quantity": float(item.qty_strips * (item.pack_size or 1) + item.qty_loose),
             "qtyUnit": "NOS",
             "taxableAmount": _quantize(item.taxable_amount),
@@ -82,7 +87,8 @@ def request_ewaybill(invoice: SaleInvoice) -> dict:
         raise SandboxIntegrationError("Sandbox Configuration is missing or inactive.")
         
     from django.conf import settings
-    gstin = getattr(settings, 'GSTIN', invoice.outlet.gstin)
+    # the invoice's own outlet: settings.GSTIN always exists (it has a default), so every outlet filed under one number
+    gstin = invoice.outlet.gstin
     if not gstin:
         raise SandboxIntegrationError("Outlet GSTIN is required for E-Way Bill generation.")
 
@@ -104,7 +110,7 @@ def request_ewaybill(invoice: SaleInvoice) -> dict:
         
         response = requests.post(url, headers=headers, json=payload, timeout=15)
         if response.status_code != 200:
-            print(f"Sandbox Ewaybill API Failed: {response.text}")
+            print(f"Sandbox Ewaybill API Failed: HTTP {response.status_code}")
         response.raise_for_status()
         
         data = response.json()

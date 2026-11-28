@@ -1,6 +1,6 @@
 from datetime import datetime, date, timedelta
 from typing import Dict, Any, List
-from decimal import Decimal, ROUND_FLOOR
+from decimal import Decimal
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import Sum
@@ -13,7 +13,8 @@ from apps.accounts.services import LedgerService
 from apps.accounts.journal_service import _get_ledger, _create_lines_and_update_balances, post_sale_invoice
 from apps.billing.services import validate_sale_price, fefo_batch_select, schedule_h_validate, schedule_cart_from_catalogue
 from apps.billing.utils.item_amounts import (resolve_item_amounts, split_amounts, MAX_ROUND_OFF, bill_discount_rupees,
-                                            line_amounts_before_bill_discount)
+                                            line_amounts_before_bill_discount, split_tax, header_rates)
+from apps.core.gst_state import decide_supply, bill_is_interstate
 from apps.billing.utils.pricing import line_cost_floor
 
 class SaleServiceError(Exception):
@@ -526,6 +527,11 @@ def atomic_sale_update(sale_id: str, payload: Dict[str, Any], outlet_id: str, up
         except Staff.DoesNotExist:
             billed_by = None
 
+        # What the bill was taxed as before this edit. An edit keeps it unless the customer changes.
+        old_account_id = sale_invoice.customer_id
+        old_interstate = bill_is_interstate(sale_invoice)
+        old_pos = sale_invoice.place_of_supply
+
         items_data = payload.get('items', [])
         schedule_h_data = payload.get('scheduleHData')
         client_grand_total = Decimal(str(payload.get('grandTotal', 0)))
@@ -863,6 +869,7 @@ def atomic_sale_update(sale_id: str, payload: Dict[str, Any], outlet_id: str, up
                     existing_item.rate = proposed_rate
                     existing_item.discount_pct = Decimal(str(item_data.get('discountPct', 0)))
                     existing_item.gst_rate = amounts['gst_rate']
+                    existing_item.hsn_code = existing_item.hsn_code or (product.hsn_code or '').strip() or None
                     existing_item.taxable_amount = amounts['taxable']
                     existing_item.gst_amount = amounts['gst']
                     existing_item.total_amount = amounts['total']
@@ -891,6 +898,7 @@ def atomic_sale_update(sale_id: str, payload: Dict[str, Any], outlet_id: str, up
                         sale_mode=item_data.get('saleMode', 'strip'),
                         discount_pct=Decimal(str(item_data.get('discountPct', 0))),
                         gst_rate=amounts['gst_rate'],
+                        hsn_code=(product.hsn_code or '').strip() or None,
                         taxable_amount=amounts['taxable'],
                         gst_amount=amounts['gst'],
                         total_amount=amounts['total'],
@@ -969,6 +977,13 @@ def atomic_sale_update(sale_id: str, payload: Dict[str, Any], outlet_id: str, up
         max_gst_rate = Decimal('0')
         computed_item_total = Decimal('0')
 
+        # the same bill to the same customer keeps its tax type; a new customer is decided afresh
+        if (new_customer.pk if new_customer else None) == old_account_id:
+            is_interstate, place_of_supply = old_interstate, old_pos
+        else:
+            supply = decide_supply(outlet, new_customer)
+            is_interstate, place_of_supply = supply.interstate, supply.pos or None
+
         for si in sale_items:
             # 1. Trust but verify the frontend's item-level math
             item_taxable = si.taxable_amount
@@ -979,15 +994,24 @@ def atomic_sale_update(sale_id: str, payload: Dict[str, Any], outlet_id: str, up
             if abs((item_taxable + item_gst) - item_total) > Decimal('0.05'):
                 raise SaleServiceError(f"Security Block: Math mismatch for {si.product_name}. Taxable ({item_taxable}) + GST ({item_gst}) != Total ({item_total}).")
 
-            # 3. Aggregate totals securely based on validated rows
+            # 3. The split must be the one the line's rate gives: a line sent as taxable = total, GST = 0 passed the
+            # check above and saved a taxed sale with no tax. A split that agrees (to the paisa rounding) is kept.
+            expected_taxable = (item_total * 100 / (100 + si.gst_rate)).quantize(Decimal('0.01'))
+            if abs(item_taxable - expected_taxable) > Decimal('0.02'):
+                item_taxable, item_gst = expected_taxable, item_total - expected_taxable
+                si.taxable_amount, si.gst_amount = item_taxable, item_gst
+
+            # 4. Aggregate totals securely based on validated rows
             server_taxable += item_taxable
             
-            # Split GST into CGST/SGST securely
-            item_cgst = (item_gst / 2).quantize(Decimal('0.01'), rounding=ROUND_FLOOR)
-            item_sgst = item_gst - item_cgst
-            
+            # CGST/SGST or IGST, on the line as well as the header (an edit used to turn IGST into CGST + SGST
+            # and leave the lines' own split stale, or zero on a newly added line)
+            item_cgst, item_sgst, item_igst = split_tax(item_gst, is_interstate)
+            si.cgst_amount, si.sgst_amount, si.igst_amount = item_cgst, item_sgst, item_igst
+
             server_cgst += item_cgst
             server_sgst += item_sgst
+            server_igst += item_igst
             computed_item_total += item_total
             
             if si.gst_rate > max_gst_rate:
@@ -1006,9 +1030,13 @@ def atomic_sale_update(sale_id: str, payload: Dict[str, Any], outlet_id: str, up
         sale_invoice.cgst_amount = server_cgst
         sale_invoice.sgst_amount = server_sgst
         sale_invoice.igst_amount = server_igst
-        sale_invoice.cgst = max_gst_rate / 2 if max_gst_rate > Decimal('0') else Decimal('0')
-        sale_invoice.sgst = max_gst_rate / 2 if max_gst_rate > Decimal('0') else Decimal('0')
+        sale_invoice.cgst, sale_invoice.sgst, sale_invoice.igst = header_rates(max_gst_rate, is_interstate)
+        sale_invoice.is_interstate = is_interstate
+        sale_invoice.place_of_supply = place_of_supply
         sale_invoice.round_off = server_round_off
+        if sale_items:
+            SaleItem.objects.bulk_update(
+                sale_items, ['taxable_amount', 'gst_amount', 'cgst_amount', 'sgst_amount', 'igst_amount'])
         sale_invoice.save()
 
         # Recreate InvoicePayment child records to match updated invoice

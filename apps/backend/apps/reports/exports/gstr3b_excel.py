@@ -7,15 +7,16 @@ from datetime import datetime
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from rest_framework.views import APIView
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.exceptions import PermissionDenied, NotFound
+from rest_framework.exceptions import NotFound
 
 from apps.core.models import Outlet
 from apps.reports.models import GSTExportAudit
 from apps.reports.gstr_builders import GSTR3BBuilder
+from apps.reports.gst_snapshot_service import ensure_period_snapshots, incomplete_notice
+from apps.core.permissions import CanExportGST
 
 class GSTR3BExcelExportView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanExportGST]
     
     def get_current_outlet(self, request):
         return getattr(request.user, 'outlet', None)
@@ -25,16 +26,14 @@ class GSTR3BExcelExportView(APIView):
         if not outlet:
             raise NotFound(detail="No outlet found")
             
-        is_admin_or_super = getattr(request.user, 'role', '') in ('admin', 'super_admin')
-        can_export = getattr(request.user, 'can_export_gst', False)
-        if not (is_admin_or_super or can_export):
-            raise PermissionDenied(detail="Missing GST export permission")
-
         template_dir = os.path.join(settings.BASE_DIR, 'resources', 'gst_templates')
         template_path = os.path.join(template_dir, 'GSTR3B_Excel_Utility_V5.6.xlsm')
         if not os.path.exists(template_path):
             raise NotFound(detail="Official GSTR-3B template not found")
 
+        notice = incomplete_notice(ensure_period_snapshots(outlet, fp))
+        if notice:
+            return JsonResponse({"error": notice, "detail": notice}, status=422)
         # Build JSON using strict Decimal computation
         builder = GSTR3BBuilder(outlet.gstin, fp)
         payload = builder.generate_json()
@@ -71,37 +70,21 @@ class GSTR3BExcelExportView(APIView):
             pass
 
         # --- Table 3.1 ---
+        # Template columns: C taxable value, D integrated tax, E central tax, F state tax (a formula, =E, never
+        # written), G cess. They were written one column to the left, over the row labels.
         t31 = payload.get('sup_details', {})
-        osup = t31.get('osup_det', {})
-        data_map['GSTR-3B'].append({"start_row": 11, "rows": [{
-            2: Decimal(str(osup.get('txval') or 0)), 
-            3: Decimal(str(osup.get('iamt') or 0)), 
-            4: Decimal(str(osup.get('camt') or 0)), 
-            5: Decimal(str(osup.get('samt') or 0)),
-            6: Decimal(str(osup.get('csamt') or 0))
-        }]})
 
-        ozero = t31.get('osup_zero', {})
-        data_map['GSTR-3B'].append({"start_row": 12, "rows": [{
-            2: Decimal(str(ozero.get('txval') or 0)), 
-            3: Decimal(str(ozero.get('iamt') or 0)), 
-            6: Decimal(str(ozero.get('csamt') or 0))
-        }]})
+        def table31(row, values, columns):
+            cells = {'txval': 3, 'iamt': 4, 'camt': 5, 'csamt': 7}
+            data_map['GSTR-3B'].append({"start_row": row, "rows": [{
+                cells[key]: Decimal(str(values.get(key) or 0)) for key in columns
+            }]})
 
-        onil = t31.get('osup_nil_exmp', {})
-        add_cell(13, 2, Decimal(str(onil.get('txval') or 0)))
-
-        isup = t31.get('isup_rev', {})
-        data_map['GSTR-3B'].append({"start_row": 14, "rows": [{
-            2: Decimal(str(isup.get('txval') or 0)), 
-            3: Decimal(str(isup.get('iamt') or 0)), 
-            4: Decimal(str(isup.get('camt') or 0)), 
-            5: Decimal(str(isup.get('samt') or 0)),
-            6: Decimal(str(isup.get('csamt') or 0))
-        }]})
-
-        onon = t31.get('osup_nongst', {})
-        add_cell(15, 2, Decimal(str(onon.get('txval') or 0)))
+        table31(11, t31.get('osup_det', {}), ('txval', 'iamt', 'camt', 'csamt'))
+        table31(12, t31.get('osup_zero', {}), ('txval', 'iamt', 'csamt'))
+        table31(13, t31.get('osup_nil_exmp', {}), ('txval',))
+        table31(14, t31.get('isup_rev', {}), ('txval', 'iamt', 'camt', 'csamt'))
+        table31(15, t31.get('osup_nongst', {}), ('txval',))
 
         # --- Table 4 ---
         itc_elg = payload.get('itc_elg', {})

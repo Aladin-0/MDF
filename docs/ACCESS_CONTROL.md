@@ -42,7 +42,7 @@ those classes, so the list cannot disagree with enforcement.
 | `edit_purchases` / `edit_sales` | admin, or the matching flag | `CanEditPurchaseInvoice` / `CanEditSalesInvoice` |
 | `view_purchase_rates` | admin, or flag | `CanViewPurchaseRates` |
 | `view_reports` | admin, or `can_access_reports` | `CanAccessReports` (also all `/gst/` endpoints) |
-| `export_reports` | admin, or `can_export_gst` | GST export views |
+| `export_reports` | admin, or `can_export_gst` | GST export views (`CanExportGST`: GSTR-1 / 3B JSON and Excel, CA paper, reconciliation and 2B downloads) |
 | `view_audit_history` | admin, or flag | `CanViewAuditHistory` |
 | `manage_partners` | admin, or `can_manage_partners` | `CanManagePartners` (partners, fixed expenses) |
 | `edit_vouchers` | admin, or flag `can_edit_vouchers` | `CanEditVouchers` (create/change vouchers; the Daily Report's "Deposit to bank") |

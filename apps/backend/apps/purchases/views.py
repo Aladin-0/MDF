@@ -11,6 +11,7 @@ from django.db.models import Q
 from django.db import transaction
 from django.utils import timezone
 
+from apps.purchases.line_value import return_rates
 from apps.purchases.models import Distributor, PurchaseInvoice
 from apps.billing.models import LedgerEntry, PaymentEntry, PaymentAllocation
 from apps.accounts.models import Ledger, JournalLine
@@ -1470,17 +1471,12 @@ class PurchaseInvoiceSearchView(APIView):
         results = []
         for inv in qs:
             items = []
-            # Calculate total of all items' exact amounts
-            raw_items_total = sum(float(item.total_amount) for item in inv.items.all())
-            grand_total = float(inv.grand_total)
-            ratio = grand_total / raw_items_total if raw_items_total > 0 else 1.0
+            rates = return_rates(inv, list(inv.items.all()))
 
             for item in inv.items.all():
                 product_name = item.master_product.name if item.master_product else (item.custom_product_name or 'Unknown')
-                
-                # Apportion bill-level adjustments (freight, ledger_adjustment, round_off) to item rate
-                effective_taxable = float(item.taxable_amount) * ratio
-                effective_rate = effective_taxable / item.qty if item.qty > 0 else 0.0
+
+                effective_rate = float(rates[item.id])
                 
                 items.append({
                     'productName': product_name,

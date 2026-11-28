@@ -27,6 +27,7 @@ def format_gst_date(dt_input):
     months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
     return f"{dt_input.day:02d}-{months[dt_input.month - 1]}-{dt_input.year}"
 
+from apps.reports.itc import rows_without_credit, unregistered_documents
 from apps.reports.models import GSTTransactionSnapshot
 
 class GSTR1Builder:
@@ -251,13 +252,18 @@ class GSTR1Builder:
                 from django.core.exceptions import ValidationError
                 raise ValidationError(f"Cannot derive HSN recipient bucket for snapshot {snap.id}")
 
-            for hsn_code, values in json_data.get('hsn_summary', {}).items():
+            for summary_key, values in json_data.get('hsn_summary', {}).items():
                 if float(values['taxable_amount']) > 0 or values.get('qty', 0) > 0:
+                    # the dict key is "<hsn>_<rate>_<uqc>": it went into the return as the HSN code
+                    hsn_code = values.get('hsn_code') or summary_key.split('_')[0]
                     if hsn_code == '00000000':
                         continue # Filter out dummy HSNs
                     txval = values['taxable_amount']
-                    gst = values['igst'] + values['cgst'] + values['sgst']
-                    rate = round((gst / txval) * 100) if txval > 0 else 0
+                    if 'rate' in values:
+                        rate = round(float(values['rate']), 2)
+                    else:
+                        gst = values['igst'] + values['cgst'] + values['sgst']
+                        rate = round((gst / txval) * 100, 2) if txval > 0 else 0
                     
                     uqc = values.get('uqc', 'PAC')
                     key = (hsn_code, uqc, float(rate))
@@ -288,7 +294,7 @@ class GSTR1Builder:
                     res.append({
                         "num": num,
                         "hsn_sc": hsn,
-                        "desc": vals.get("desc", "Personal computers"),
+                        "desc": vals.get("desc", ""),
                         "uqc": uqc,
                         "qty": float(round(vals["qty"], 2)),
                         "val": float(round(val, 2)),
@@ -488,7 +494,10 @@ class GSTR3BBuilder:
                 sg = Decimal(str(values['sgst'])) * multiplier
                 cs = Decimal(str(values['cess'])) * multiplier
 
-                is_zero_rated = (rate == '0.0' or rate == '0') and tx > 0 and not is_exempt
+                # 0% goods are nil-rated / exempt (3.1(c)). 3.1(b) "zero rated" is exports and SEZ supplies only, and
+                # rates are stored as "0.00", which the old text comparison did not match at all.
+                is_zero_rated = bool(json_data.get('is_zero_rated'))
+                is_nil_rated = Decimal(str(rate)) == 0 and not is_zero_rated
 
                 if is_inward:
                     # Inward supplies - ONLY liability side (3.1d) here
@@ -504,7 +513,7 @@ class GSTR3BBuilder:
                         t31["osup_zero"]["txval"] += tx
                         t31["osup_zero"]["iamt"] += ig
                         t31["osup_zero"]["csamt"] += cs
-                    elif is_exempt:
+                    elif is_exempt or is_nil_rated:
                         t31["osup_nil_exmp"]["txval"] += tx
                         t31["osup_nil_exmp"]["iamt"] += ig
                         t31["osup_nil_exmp"]["camt"] += cg
@@ -521,15 +530,26 @@ class GSTR3BBuilder:
 
         # Second, iterate over PURCHASE records for Table 4(A) ITC Available
         # Since Sandbox GSTR-2B may not be synced/reconciled, we use seeded purchase snapshots.
-        purchases = self.snapshots.filter(
+        purchases = list(self.snapshots.filter(
             transaction_type__in=['purchase', 'purchase_return', 'purchase_credit_note', 'purchase_debit_note']
-        )
+        ))
+        # a supplier with no GSTIN gives no credit (apps/reports/itc.py); what is left out is kept for the screen
+        without_credit = rows_without_credit(purchases, self.db)
+        self.itc_left_out = {'documents': 0, 'gst': Decimal('0.00'), 'suppliers': set()}
         
         for snap in purchases:
             json_data = snap.snapshot_json
             multiplier = Decimal(str(BUSINESS_DIRECTION_SIGN.get(snap.transaction_type, 1)))
             is_import = json_data.get('is_import', False)
             is_rcm = json_data.get('is_rcm', False)
+
+            if snap.pk in without_credit:
+                gst = sum((Decimal(str(v.get(k, 0))) for v in json_data.get('items_by_rate', {}).values()
+                           for k in ('igst', 'cgst', 'sgst', 'cess')), Decimal('0.00'))
+                self.itc_left_out['documents'] += 1
+                self.itc_left_out['gst'] += gst * multiplier
+                self.itc_left_out['suppliers'].add(without_credit[snap.pk])
+                continue
 
             for rate, values in json_data.get('items_by_rate', {}).items():
                 ig = Decimal(str(values['igst'])) * multiplier
@@ -558,7 +578,11 @@ class GSTR3BBuilder:
             claimed_period=self.period, 
             status='CLAIMED'
         )
+        from apps.purchases.models import PurchaseInvoice
+        no_credit = unregistered_documents(PurchaseInvoice, [d.purchase_invoice_id for d in claimed_deferred], self.db)
         for d in claimed_deferred:
+            if d.purchase_invoice_id in no_credit:
+                continue
             itc_all_other["iamt"] += Decimal(str(d.iamt))
             itc_all_other["camt"] += Decimal(str(d.camt))
             itc_all_other["samt"] += Decimal(str(d.samt))
@@ -587,7 +611,9 @@ class GSTR3BBuilder:
                 gstr_reason_code='SECTION_17_5_H'
             )
             for adj in adjustments:
-                allocs = adj.allocations.aggregate(
+                bought_on = adj.allocations.values_list('source_purchase_item__invoice_id', flat=True)
+                never_claimed = unregistered_documents(PurchaseInvoice, bought_on, self.db)
+                allocs = adj.allocations.exclude(source_purchase_item__invoice_id__in=list(never_claimed)).aggregate(
                     sum_igst=Coalesce(Sum('reversed_igst_amount'), Decimal('0.00'), output_field=DecimalField()),
                     sum_cgst=Coalesce(Sum('reversed_cgst_amount'), Decimal('0.00'), output_field=DecimalField()),
                     sum_sgst=Coalesce(Sum('reversed_sgst_amount'), Decimal('0.00'), output_field=DecimalField()),
@@ -607,6 +633,10 @@ class GSTR3BBuilder:
                 calculation_date__month=month,
                 calculation_date__year=year
             )
+            never_claimed = unregistered_documents(
+                PurchaseInvoice, Rule37Adjustment.objects.using(self.db).filter(invoice__outlet__gstin=self.gstin)
+                .values_list('invoice_id', flat=True), self.db)
+            rule37_reversals = rule37_reversals.exclude(invoice_id__in=list(never_claimed))
             for adj in rule37_reversals:
                 rev_others["iamt"] += Decimal(str(adj.reversed_igst))
                 rev_others["camt"] += Decimal(str(adj.reversed_cgst))
@@ -620,7 +650,7 @@ class GSTR3BBuilder:
                 status='APPROVED',
                 reclaim_period=self.period
             )
-            for adj in rule37_reclaims:
+            for adj in rule37_reclaims.exclude(invoice_id__in=list(never_claimed)):
                 ig = Decimal(str(adj.reclaimed_igst or '0.00'))
                 cg = Decimal(str(adj.reclaimed_cgst or '0.00'))
                 sg = Decimal(str(adj.reclaimed_sgst or '0.00'))

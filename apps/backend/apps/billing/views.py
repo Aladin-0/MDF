@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from apps.core.permissions import IsAuthenticated, IsManagerOrAbove, CanEditSalesInvoice, IsBillingStaffOrAbove, IsAdminStaff, assert_outlet_access
 from rest_framework import status
 from rest_framework.filters import OrderingFilter
-from decimal import Decimal, ROUND_FLOOR
+from decimal import Decimal
 from rest_framework.exceptions import ValidationError
 from django.core.exceptions import ValidationError as DjangoValidationError
 
@@ -28,7 +28,9 @@ from apps.billing.services import (
     UnitIntegrityError,
 )
 from apps.billing.utils.pricing import validate_sale_price, cost_floor_per_pack, cost_floors
-from apps.billing.utils.item_amounts import MAX_ROUND_OFF, resolve_item_amounts, line_amounts_before_bill_discount, bill_discount_rupees
+from apps.billing.utils.item_amounts import MAX_ROUND_OFF, resolve_item_amounts, line_amounts_before_bill_discount, bill_discount_rupees, split_tax, header_rates
+from apps.core.gst_state import decide_supply
+from apps.billing.utils.hsn import line_hsn
 from apps.inventory.models import Batch, MasterProduct
 from apps.accounts.models import Staff, Customer, Ledger
 from apps.accounts.journal_service import post_sale_invoice, _get_ledger
@@ -133,6 +135,9 @@ class RetryEinvoiceView(APIView):
             return Response({'detail': 'Invoice already has an IRN or is not in a failed state.'}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
+            # process_pending_irn only acts on PENDING bills, so a FAILED one has to be re-queued first (once: two
+            # clicks must not send it twice)
+            SaleInvoice.objects.filter(id=invoice.id, irn_status='FAILED').update(irn_status='PENDING')
             process_pending_irn(str(invoice.id))
             invoice.refresh_from_db()
             if invoice.irn_status == 'FAILED':
@@ -239,6 +244,7 @@ def build_sale_response_payload(sale_invoice, message=None, revision_id=None):
                 'saleMode': si.sale_mode,
                 'discountPct': float(si.discount_pct),
                 'gstRate': float(si.gst_rate),
+                'hsnCode': line_hsn(si, default=''),
                 'taxableAmount': float(si.taxable_amount),
                 'gstAmount': float(si.gst_amount),
                 'totalAmount': float(si.total_amount),
@@ -1100,6 +1106,7 @@ class SaleCreateView(APIView):
                                 sale_mode=item_data.get('saleMode', 'strip'),
                                 discount_pct=Decimal(str(item_data.get('discountPct', 0))),
                                 gst_rate=item_amounts['gst_rate'],
+                                hsn_code=(product.hsn_code or '').strip() or None,
                                 taxable_amount=item_amounts['taxable'],
                                 gst_amount=item_amounts['gst'],
                                 total_amount=item_amounts['total'],
@@ -1158,9 +1165,9 @@ class SaleCreateView(APIView):
                 server_igst = Decimal('0')
                 max_gst_rate = Decimal('0')
                 
-                is_interstate = False
-                if customer and hasattr(customer, 'state') and customer.state and hasattr(outlet, 'state') and outlet.state:
-                    is_interstate = str(customer.state).strip().lower() != str(outlet.state).strip().lower()
+                # decided once, here, and stored on the bill: the journal and the GST reports read what is stored
+                supply = decide_supply(outlet, customer)
+                is_interstate = supply.interstate
 
                 for si in sale_items:
                     # Account for loose tablets by adding fractional strip equivalents
@@ -1184,18 +1191,8 @@ class SaleCreateView(APIView):
 
                     server_taxable += item_taxable
 
-                    # H8 fix: floor-based CGST/SGST split — guarantees cgst + sgst = item_gst exactly
-                    # TODO: use outlet state vs customer state to determine IGST (C9)
-                    
-                    item_igst = Decimal('0')
-                    item_cgst = (item_gst / 2).quantize(Decimal('0.01'), rounding=ROUND_FLOOR)
-                    item_sgst = item_gst - item_cgst
-                    
-                    if is_interstate:
-                        item_igst = item_gst
-                        item_cgst = Decimal('0')
-                        item_sgst = Decimal('0')
-                    
+                    item_cgst, item_sgst, item_igst = split_tax(item_gst, is_interstate)
+
                     server_cgst += item_cgst
                     server_sgst += item_sgst
                     server_igst += item_igst
@@ -1255,9 +1252,9 @@ class SaleCreateView(APIView):
                 sale_invoice.cgst_amount = server_cgst
                 sale_invoice.sgst_amount = server_sgst
                 sale_invoice.igst_amount = server_igst
-                sale_invoice.cgst = max_gst_rate / 2 if max_gst_rate > 0 else Decimal('0')
-                sale_invoice.sgst = max_gst_rate / 2 if max_gst_rate > 0 else Decimal('0')
-                sale_invoice.igst = Decimal('0')
+                sale_invoice.cgst, sale_invoice.sgst, sale_invoice.igst = header_rates(max_gst_rate, is_interstate)
+                sale_invoice.is_interstate = is_interstate
+                sale_invoice.place_of_supply = supply.pos or None
                 sale_invoice.round_off = server_round_off
                 sale_invoice.save()
 
@@ -2208,6 +2205,7 @@ class SaleItemsView(APIView):
                 'batchNo': item.batch_no,
                 'expiryDate': item.expiry_date.isoformat() if item.expiry_date else None,
                 'gstRate': float(item.gst_rate),
+                'hsnCode': line_hsn(item, default=''),
                 'landingCost': landing_cost,
             })
         return Response({'data': results}, status=status.HTTP_200_OK)
@@ -2737,6 +2735,7 @@ class SalePrintView(APIView):
                 'saleRate': float(item.sale_rate),
                 'discountPct': float(item.discount_pct),
                 'gstRate': float(item.gst_rate),
+                'hsnCode': line_hsn(item, default=''),
                 'totalAmount': float(item.total_amount),
             })
 
@@ -2857,6 +2856,7 @@ class SaleDetailView(APIView):
                 'saleMode': item.sale_mode,
                 'discountPct': float(item.discount_pct),
                 'gstRate': float(item.gst_rate),
+                'hsnCode': line_hsn(item, default=''),
                 'taxableAmount': float(item.taxable_amount),
                 'gstAmount': float(item.gst_amount),
                 'totalAmount': float(item.total_amount),

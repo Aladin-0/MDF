@@ -4,7 +4,9 @@ import re
 import os
 from apps.reports.models import ITCReconciliationRun, GSTR2BImportJob, GSTR2BData, ITCReconciliationResult, GSTTransactionSnapshot
 from apps.purchases.models import PurchaseInvoice
-from apps.core.models import OutletSettings
+from apps.core.models import Outlet, OutletSettings
+from apps.reports.gst_snapshot_service import ensure_gst_snapshots, period_bounds
+from apps.reports.models import MISMATCH_STATUSES
 from django.db.models import Sum
 
 logger = logging.getLogger(__name__)
@@ -26,6 +28,10 @@ def run_advisory_reconciliation(period: str, outlet_id: str, gstin: str):
     if not job:
         raise ValueError("No completed GSTR-2B import job found for this period.")
 
+    # A re-sync that found nothing new stores no rows of its own: use the rows of the sync it repeats.
+    if job.status == 'NO_CHANGE' and job.reused_from_job_id:
+        job = job.reused_from_job
+
     run = ITCReconciliationRun.objects.create(
         outlet_id=outlet_id,
         import_job=job,
@@ -44,23 +50,26 @@ def run_advisory_reconciliation(period: str, outlet_id: str, gstin: str):
         gstr2b_records = GSTR2BData.objects.filter(import_job=job)
         total_2b = gstr2b_records.count()
         
-        # Load Purchase Invoices (mocking a period filter by invoice date for now)
-        year = int(period[2:])
-        month = int(period[:2])
-        
-        # Optimize memory: fetch only needed fields and map by normalized invoice number
-        purchases_qs = PurchaseInvoice.objects.filter(
-            outlet_id=outlet_id,
-            invoice_date__year__gte=year-1
-        ).select_related('distributor').only('id', 'invoice_no', 'grand_total', 'distributor__gstin')
+        # A supplier can file late, so a bill up to a year older than the period may appear in it. Only the period's own
+        # bills are reported as missing from 2B. Drafts are not purchases.
+        period_start, period_end = period_bounds(period)
+        if not period_start:
+            raise ValueError(f"Invalid period {period!r}")
+        window_start = period_start.replace(year=period_start.year - 1)
+        outlet = Outlet.objects.get(id=outlet_id)
+        ensure_gst_snapshots(outlet, window_start, period_end, kinds=('purchase',))
 
-        total_pr = purchases_qs.count()
+        purchases_qs = PurchaseInvoice.objects.filter(
+            outlet_id=outlet_id, status='POSTED', distributor__isnull=False,
+            invoice_date__gte=window_start, invoice_date__lte=period_end,
+        ).select_related('distributor').only(
+            'id', 'invoice_no', 'invoice_date', 'grand_total', 'distributor__gstin').order_by('invoice_date')
+
+        total_pr = purchases_qs.filter(invoice_date__gte=period_start).count()
         
         # Also prefetch snapshots to link ITCReconciliationResult
         snapshots = GSTTransactionSnapshot.objects.filter(
-            outlet_id=outlet_id, 
-            transaction_type__in=['purchase', 'purchase_return', 'purchase_credit_note', 'purchase_debit_note']
-        ).only('id', 'document_id', 'snapshot_json')
+            outlet_id=outlet_id, transaction_type='purchase').only('id', 'document_id', 'snapshot_json')
         snapshot_by_doc = {str(s.document_id): s for s in snapshots}
 
         pr_by_composite_key = {}
@@ -106,11 +115,11 @@ def run_advisory_reconciliation(period: str, outlet_id: str, gstin: str):
                 gstr_invoice_value = Decimal(str(gstr.taxable_value)) + Decimal(str(gstr.igst)) + Decimal(str(gstr.cgst)) + Decimal(str(gstr.sgst)) + Decimal(str(gstr.cess))
                 diff = abs(gstr_invoice_value - Decimal(str(pr.grand_total)))
                 if diff <= tolerance:
-                    pr_cgst, pr_sgst, pr_igst = Decimal('0.0'), Decimal('0.0'), Decimal('0.0')
-                    if snapshot and snapshot.snapshot_json:
-                        pr_cgst = Decimal(str(snapshot.snapshot_json.get('cgst', 0)))
-                        pr_sgst = Decimal(str(snapshot.snapshot_json.get('sgst', 0)))
-                        pr_igst = Decimal(str(snapshot.snapshot_json.get('igst', 0)))
+                    # the split is kept per rate (there are no totals at the top of a snapshot: every taxed bill
+                    # used to compare 0 with the 2B figure and be reported as a tax split mismatch)
+                    rows = ((snapshot.snapshot_json or {}).get('items_by_rate', {}) if snapshot else {}).values()
+                    pr_cgst, pr_sgst, pr_igst = (sum((Decimal(str(row.get(k, 0))) for row in rows), Decimal('0'))
+                                                 for k in ('cgst', 'sgst', 'igst'))
 
                     gstr_cgst = Decimal(str(gstr.cgst or 0))
                     gstr_sgst = Decimal(str(gstr.sgst or 0))
@@ -141,11 +150,14 @@ def run_advisory_reconciliation(period: str, outlet_id: str, gstin: str):
                 run=run,
                 purchase_snapshot=snapshot,
                 gstr2b_record=gstr,
-                match_status=match_status
+                match_status=match_status,
+                mismatch_reasons=[match_status] if match_status in MISMATCH_STATUSES else [],
             ))
 
         # Remaining purchases are missing in 2B
         for composite_key, pr in pr_by_composite_key.items():
+            if pr.invoice_date < period_start:
+                continue
             summary['missing_in_2b'] += 1
             summary['results'].append({
                 "invoice_number": pr.invoice_no,
