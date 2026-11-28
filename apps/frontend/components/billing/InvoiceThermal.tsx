@@ -44,7 +44,7 @@ export const InvoiceThermal = forwardRef<HTMLDivElement, InvoiceThermalProps>(({
 
         switch (columnId) {
             case 'sn': return idx + 1;
-            case 'productName': return <div className="font-bold whitespace-normal">{item.name || item.productId} ({(item.batchNo || 'B').slice(0, 8)})</div>;
+            case 'productName': return <div className="font-bold whitespace-normal">{item.name || (item as any).medicineName || item.productId} ({(item.batchNo || 'B').slice(0, 8)})</div>;
             case 'batch': return <div className="break-words whitespace-normal max-w-[80px]">{item.batchNo}</div>;
             case 'mrp': return <div className="text-right">{mrp.toFixed(2)}</div>;
             case 'ptr': return <div className="text-right">{ptr.toFixed(2)}</div>;

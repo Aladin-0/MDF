@@ -7,6 +7,8 @@ import { ArrowLeft, Printer, MessageCircle, AlertCircle, Copy, Check } from 'luc
 import { Button } from '@/components/ui/button'
 import { salesApi } from '@/lib/apiClient'
 import { ManavataA4Invoice } from '@/components/print/ManavataA4Invoice'
+import { InvoicePrintSheet } from '@/components/print/InvoicePrintSheet'
+import { PaperSelect, useInvoicePaper } from '@/components/print/PaperSelect'
 import { InvoiceThermal } from '@/components/billing/InvoiceThermal'
 import { useSettingsStore } from '@/store/settingsStore'
 import { useAuthStore } from '@/store/authStore'
@@ -58,6 +60,7 @@ export default function PastInvoicePage() {
     const [copied, setCopied] = useState(false)
 
     const printRef = useRef<HTMLDivElement>(null)
+    const paper = useInvoicePaper()
 
     const handlePrint = () => {
         if (typeof window !== 'undefined') window.print()
@@ -103,6 +106,17 @@ export default function PastInvoicePage() {
         )
     }
 
+    const bill = isThermal ? (
+        <InvoiceThermal ref={printRef} invoice={invoice} config={activeConfig} />
+    ) : (
+        <ManavataA4Invoice
+            invoice={invoice}
+            config={activeConfig}
+            outlet={invoice?.outlet || authOutlet || undefined}
+            billedBy={invoice.billedByName || (invoice as any)?.createdBy?.name || activeStaff?.name || authUser?.name || authUser?.username}
+        />
+    )
+
     return (
         <div className="past-invoice-print-container max-w-4xl mx-auto space-y-6">
 
@@ -135,6 +149,7 @@ export default function PastInvoicePage() {
                     >
                         <MessageCircle className="w-4 h-4 mr-2 text-green-600" /> WhatsApp
                     </Button>
+                    {!isThermal && <PaperSelect value={paper.value} onChange={paper.set} />}
                     <Button
                         size="sm"
                         className="flex-1 sm:flex-none"
@@ -149,56 +164,16 @@ export default function PastInvoicePage() {
             <div className={`mx-auto bg-white shadow-md border border-slate-200 rounded-xl overflow-hidden py-4 print:shadow-none print:border-none print:py-0 print:m-0 ${isThermal ? 'w-[80mm] box-content' : ''}`}>
                 <div className="flex items-center justify-between px-6 py-2 bg-slate-50 border-b border-slate-200 mb-6 text-sm print:hidden">
                     <span className="font-semibold text-slate-600">
-                        {isThermal ? 'Thermal Layout' : 'A4 Layout'}
+                        {isThermal ? 'Thermal Layout' : paper.label}
                     </span>
                     <span className="text-slate-400">Printer: {printerType}</span>
                 </div>
                 
-                {/* Built-in Print Overrides for native Ctrl+P to hide nav/sidebar */}
-                <style dangerouslySetInnerHTML={{ __html: `
-                    @media print {
-                        @page {
-                            size: ${!isThermal ? 'auto' : printerType === 'thermal_80mm' ? '80mm auto' : '57mm auto'};
-                            margin: 0mm !important;
-                        }
-                        html, body {
-                            height: auto !important;
-                            min-height: 0 !important;
-                            -webkit-print-color-adjust: exact !important;
-                            print-color-adjust: exact !important;
-                        }
-                        body * { visibility: hidden; }
-                        #print-root, #print-root * { visibility: visible; }
-                        #print-root {
-                            position: absolute !important;
-                            left: 0 !important;
-                            top: 0 !important;
-                            margin: 0 !important;
-                            padding: 0 !important;
-                            width: 100% !important;
-                            max-width: none !important;
-                            height: auto !important;
-                            max-height: none !important;
-                            transform: none !important;
-                            box-shadow: none !important;
-                        }
-                        .print\\:hidden, .print\\:hidden * { display: none !important; }
-                    }
-                ` }} />
-
-                <div id="print-root">
-                    {isThermal ? (
-                        <InvoiceThermal ref={printRef} invoice={invoice} config={activeConfig} />
-                    ) : (
-                        <ManavataA4Invoice
-                            ref={printRef as any}
-                            invoice={invoice}
-                            config={activeConfig}
-                            outlet={invoice?.outlet || authOutlet || undefined}
-                            billedBy={invoice.billedByName || (invoice as any)?.createdBy?.name || activeStaff?.name || authUser?.name || authUser?.username}
-                        />
-                    )}
-                </div>
+                <div className="overflow-x-auto">{bill}</div>
+                {/* the copy the printer gets (also for Ctrl+P) */}
+                <InvoicePrintSheet page={!isThermal ? paper.page : printerType === 'thermal_80mm' ? '80mm auto' : '57mm auto'} zoom={isThermal ? 1 : paper.zoom}>
+                    {bill}
+                </InvoicePrintSheet>
             </div>
         </div>
     )

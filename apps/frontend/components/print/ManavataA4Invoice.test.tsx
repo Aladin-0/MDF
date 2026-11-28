@@ -1,7 +1,7 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import { render } from '@testing-library/react';
-import { ManavataA4Invoice } from './ManavataA4Invoice';
+import { ManavataA4Invoice, billTime } from './ManavataA4Invoice';
 
 jest.mock('@/store/authStore', () => ({
     useAuthStore: () => ({ user: { name: 'Admin Staff' } }),
@@ -81,3 +81,29 @@ describe('ManavataA4Invoice Print Batch Word Wrapping', () => {
     });
 });
 
+
+describe('the bill time on the A4 invoice', () => {
+    const invoice = (extra: object) => ({ id: 'inv-t', invoiceNo: 'INV-T', saleType: 'RETAIL', items: [], grandTotal: 1, ...extra }) as any;
+
+    it('prints the time under the date', () => {
+        const { getByText } = render(<ManavataA4Invoice invoice={invoice({ invoiceDate: '2026-11-28T16:30:05.123456' })} />);
+        expect(getByText('28-Nov-2026')).toBeInTheDocument();
+        expect(getByText('Time:')).toBeInTheDocument();
+        expect(getByText('04:30 PM')).toBeInTheDocument();
+    });
+
+    it('uses the creation time of a quotation, which has no invoice date', () => {
+        const { getByText } = render(<ManavataA4Invoice invoice={invoice({ invoiceNo: 'QT-2026-000001', createdAt: '2026-11-28T09:05:00' })} />);
+        expect(getByText('09:05 AM')).toBeInTheDocument();
+    });
+
+    it('prints no made-up time for a bill that has only a date', () => {
+        for (const invoiceDate of ['2026-11-28', '2026-11-28T00:00:00']) {
+            const { queryByText, unmount } = render(<ManavataA4Invoice invoice={invoice({ invoiceDate })} />);
+            expect(queryByText('Time:')).not.toBeInTheDocument();
+            unmount();
+        }
+        expect(billTime(undefined)).toBe('');
+        expect(billTime('not a date T')).toBe('');
+    });
+});

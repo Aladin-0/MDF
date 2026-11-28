@@ -40,6 +40,7 @@ const DEFAULT_GST: GSTSettings = {
 
 const DEFAULT_PRINTER: PrinterSettings = {
     printerType: 'a4',
+    invoicePaper: 'a4',
     thermalWidth: '80mm',
     autoPrintAfterBill: false,
     printCopies: 1,
@@ -103,6 +104,7 @@ interface SettingsState extends
     toggleSidebar: () => void;
     setSidebarCollapsed: (v: boolean) => void;
     setPrinterType: (t: 'a4' | 'thermal' | 'thermal_80mm') => void;
+    setInvoicePaper: (paper: PrinterSettings['invoicePaper']) => void;
     setKioskPhotoCapture: (v: boolean) => void;
     setKioskAutoResetSeconds: (v: number) => void;
     setAttendanceGraceMinutes: (v: number) => void;
@@ -160,6 +162,7 @@ export const useSettingsStore = create<SettingsState>()(
             setSidebarCollapsed: (v) =>
                 set({ isSidebarCollapsed: v, sidebarCollapsed: v }),
             setPrinterType: (t) => set({ printerType: t }),
+            setInvoicePaper: (paper) => set({ invoicePaper: paper }),
             setKioskPhotoCapture: (v) => set({ kioskPhotoCapture: v }),
             setKioskAutoResetSeconds: (v) => set({ kioskAutoResetSeconds: v }),
             setAttendanceGraceMinutes: (v) => set({ attendanceGraceMinutes: v }),

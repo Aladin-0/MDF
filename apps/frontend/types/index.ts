@@ -1531,8 +1531,12 @@ export interface GSTSettings {
     enableEinvoice: boolean;
 }
 
+/** The paper a sale invoice is printed on (see components/print/InvoicePrintSheet). */
+export type InvoicePaper = 'a4' | 'half-wide' | 'half-narrow';
+
 export interface PrinterSettings {
     printerType: 'a4' | 'thermal' | 'thermal_80mm';
+    invoicePaper: InvoicePaper;
     thermalWidth: '58mm' | '80mm';
     autoPrintAfterBill: boolean;
     printCopies: number;

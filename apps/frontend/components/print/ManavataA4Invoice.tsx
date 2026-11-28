@@ -1,4 +1,4 @@
-import React, { forwardRef, useMemo } from 'react';
+import React, { forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { format } from 'date-fns';
 import { SaleInvoice, PrintSettingsConfig, CartItem, Outlet } from '@/types';
@@ -64,13 +64,47 @@ export function abbrevMfg(manufacturer?: string) {
     return manufacturer.substring(0, 5).toUpperCase();
 }
 
+/**
+ * The clock time a bill was made, or '' when none was recorded: a bare date would read as 05:30 AM and an imported bill
+ * (stored at midnight) as 12:00 AM.
+ */
+export function billTime(value?: string | null): string {
+    if (!value || !value.includes('T')) return '';
+    const at = new Date(value);
+    if (isNaN(at.getTime()) || (at.getHours() === 0 && at.getMinutes() === 0 && at.getSeconds() === 0)) return '';
+    return format(at, 'hh:mm a');
+}
+
+/**
+ * Which lines go on which sheet, as [from, to) pairs. `full` is the room for lines on a sheet without the totals,
+ * `last` the room above the totals. A bill that fits stays on one sheet; the totals sheet always has a line with it.
+ */
+export function paginateRows(heights: number[], full: number, last: number): [number, number][] {
+    const pages: [number, number][] = [];
+    let from = 0;
+    const rest = () => heights.slice(from).reduce((sum, h) => sum + h, 0);
+    while (full > 0 && rest() > last) {
+        let to = from, used = 0;
+        while (to < heights.length && used + heights[to] <= full) used += heights[to++];
+        to = Math.min(Math.max(to, from + 1), heights.length - 1);   // a very tall line still prints; one stays for the totals
+        if (to <= from) break;
+        pages.push([from, to]);
+        from = to;
+    }
+    pages.push([from, heights.length]);
+    return pages;
+}
+
+const CONTINUED_STRIP_PX = 31;      // the "continued on the next page" strip and the empty row that fills the table
+
 // ─── Main Component ───────────────────────────────────────────────────────
 export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>(({ invoice, config, outlet, template, saleType, billedBy }, ref) => {
     const authData = typeof useAuthStore === 'function' ? useAuthStore((s: any) => s?.outlet || s?.user?.outlet) : undefined;
     const authOutlet: Outlet | undefined = (authData as any)?.id ? authData : ((authData as any)?.outlet || (authData as any)?.user?.outlet);
     const authUser = typeof useAuthStore === 'function' ? useAuthStore((s: any) => s?.user) : undefined;
     const settingsState = typeof useSettingsStore === 'function' ? useSettingsStore() : undefined;
-    const effectiveOutlet: Outlet | undefined = outlet || invoice.outlet || authOutlet;
+    // a quotation carries only its outlet's id: taken as the outlet, the page printed "PHARMACY" with no address or GSTIN
+    const effectiveOutlet = [outlet, invoice.outlet, authOutlet].find((o): o is Outlet => !!o && typeof o === 'object');
 
     const billedByName = billedBy
         || invoice.billedByName
@@ -87,8 +121,6 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
 
     const activeConfig = config || DEFAULT_CONFIG;
     const isWholesale = saleType?.toUpperCase() === 'WHOLESALE' || invoice.saleType?.toUpperCase() === 'WHOLESALE';
-    const isA4 = template === 'A4' || activeConfig.template === 'A4';
-    const isA5 = template === 'A5' || activeConfig.template === 'A5';
     
     const customer = invoice.customer || (invoice as any).patientName;
     // A bill made for a person on a shared family account prints that person, not "Sharma Family Account".
@@ -97,6 +129,7 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
     const customerPhone = customer?.phone || '—';
     const customerGstin = customer?.gstin || '—';
     const invoiceDate = invoice.invoiceDate || invoice.createdAt;
+    const invoiceTime = billTime(invoiceDate);
     const items = invoice.items || [];
     
     const isQuotation = !!invoice.quotationNo || invoice.invoiceNo?.startsWith('QT-');
@@ -139,7 +172,7 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
         switch (columnId) {
             case 'sn': return idx + 1;
             case 'productName': {
-                const name = item.name || item.productName || '—';
+                const name = item.name || item.productName || item.medicineName || '—';      // quotation lines: medicineName
                 const mfg = item.manufacturer ? abbrevMfg(item.manufacturer) : '';
                 const comp = item.composition || (item as any)?.genericName || '';
                 const metadata = comp && mfg ? `${comp} • ${mfg}` : (comp || mfg);
@@ -228,9 +261,6 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
     const discountAmt = isWholesale || items.length === 0 ? 0 : toPaise(beforeDiscount - linesTotal + unlistedDiscount);
     const signed = (n: number) => `${n < 0 ? '-' : '+'}₹${fmtAmt(Math.abs(n))}`;
 
-    const fillerRowsCount = Math.max(0, 5 - items.length);
-    const fillerRows = Array.from({ length: fillerRowsCount });
-
     // Dynamic Store Identity & Branding
     const customText = (activeConfig.header?.customText || '').trim();
     const isLegacyHardcodedText = customText.toLowerCase() === 's.p.s manavata pharma' || customText.toLowerCase() === 'sps manavata pharma';
@@ -287,12 +317,44 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
 
     const bottomFooterMessage = effectiveOutlet?.invoiceFooter || settingsState?.invoiceFooter || "Thank You For Your Visit • Wish You A Speedy Recovery";
 
-    const InvoiceCard = () => {
-        
+    // One A4 sheet holds only so many lines. They are measured as drawn (names wrap, the footer grows with the GST rates
+    // and the terms) and split over as many sheets as they need; they used to run over the totals and off the page.
+    const sheetsRef = useRef<HTMLDivElement | null>(null);
+    const [fontsReady, setFontsReady] = useState(false);
+    useEffect(() => { (document as any).fonts?.ready?.then(() => setFontsReady(true)); }, []);
+    const layoutKey = JSON.stringify([fontsReady, items, activeConfig, effectiveOutlet, billedByName, invoice.grandTotal]);
+    const [layout, setLayout] = useState<{ key: string; rows: number[]; full: number; last: number; spare: number; pages: [number, number][] } | null>(null);
+    const measured = layout?.key === layoutKey;
+    const pages: [number, number][] = measured ? layout!.pages : [[0, items.length]];
+
+    useLayoutEffect(() => {
+        const root = sheetsRef.current;
+        if (!measured) {
+            const frame = root?.querySelector<HTMLElement>('[data-invoice-frame]');
+            const part = (name: string) => frame?.querySelector<HTMLElement>(`[data-part="${name}"]`)?.offsetHeight ?? 0;
+            const rows = Array.from(frame?.querySelectorAll<HTMLElement>('tr[data-line]') ?? []).map((r) => r.offsetHeight);
+            const room = (frame?.clientHeight ?? 0) - part('header') - (frame?.querySelector<HTMLElement>('.pdf-table thead')?.offsetHeight ?? 0) - 2;
+            const full = room - CONTINUED_STRIP_PX, last = room - part('footer');
+            setLayout({ key: layoutKey, rows, full, last, spare: 0, pages: paginateRows(rows, full, last) });
+            return;
+        }
+        // Check what was drawn (browsers round row heights differently): a sheet whose lines do not fit keeps that much
+        // more room free, and the bill is split again.
+        const over = Math.max(0, ...Array.from(root?.querySelectorAll<HTMLElement>('table.pdf-table') ?? [])
+            .map((table) => table.offsetHeight - (table.parentElement?.clientHeight ?? 0)));
+        const spare = layout!.spare + over + 1;
+        if (over > 0 && layout!.full > spare) {
+            setLayout({ ...layout!, spare, pages: paginateRows(layout!.rows, layout!.full - spare, layout!.last - spare) });
+        }
+    });
+
+    const renderSheet = ([from, to]: [number, number], page: number) => {
+        const isLast = page === pages.length - 1;
         return (
-            <div className={`flex flex-col flex-grow relative bg-white border-[2px] border-gray-900`} style={{ margin: '6px auto', width: '277mm', minHeight: '190mm' }}>
+            <div key={page} className="invoice-sheet bg-white" style={{ width: '297mm', height: '209mm', padding: '6.5mm 10mm', boxSizing: 'border-box', overflow: 'hidden', breakAfter: isLast ? 'auto' : 'page', pageBreakAfter: isLast ? 'auto' : 'always' }}>
+            <div data-invoice-frame className={`flex flex-col relative bg-white border-[2px] border-gray-900`} style={{ width: '277mm', height: '196mm' }}>
                 {/* Horizontal Header: 3 Columns */}
-                <div className={`flex border-b-[2px] border-gray-900 items-stretch`}>
+                <div data-part="header" className={`flex flex-shrink-0 border-b-[2px] border-gray-900 items-stretch`}>
                     
                     {/* Col 1: Logo & Company (40% retail, 35% wholesale) */}
                     <div className={`${isWholesale ? 'w-[35%]' : 'w-[40%]'} p-1.5 flex gap-2 items-center border-r-[2px] border-gray-900 bg-gray-50/50`}>
@@ -372,6 +434,7 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                                     <tbody>
                                         <tr><td className="font-semibold text-gray-600 py-0.5">Inv No:</td><td className="font-bold text-gray-900 py-0.5">{invoice.invoiceNo || invoice.quotationNo}</td></tr>
                                         <tr><td className="font-semibold text-gray-600 py-0.5">Date:</td><td className="font-bold text-gray-900 py-0.5">{format(new Date(invoiceDate), 'dd-MMM-yyyy')}</td></tr>
+                                        {invoiceTime && <tr><td className="font-semibold text-gray-600 py-0.5">Time:</td><td className="font-bold text-gray-900 py-0.5 whitespace-nowrap">{invoiceTime}</td></tr>}
                                         {isWholesale && invoice.eway_bill_no && <tr><td className="font-semibold text-gray-600 py-0.5">E-Way:</td><td className="font-bold text-gray-900 py-0.5">{invoice.eway_bill_no}</td></tr>}
                                     </tbody>
                                 </table>
@@ -385,10 +448,9 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                     </div>
                 </div>
 
-                {/* Main Content Area with Absolute Wrapper for 100% Height */}
-                <div className="flex-grow relative bg-white min-h-0"> 
-                    <div className="absolute inset-0">
-                        <table className="w-full text-left pdf-table h-full table-fixed" style={{ borderCollapse: 'collapse', fontSize: isWholesale ? '0.78rem' : '0.85rem' }}>
+                {/* The lines: in the normal flow, stretched to the foot of the sheet so the column rules reach it */}
+                <div className="flex-grow flex flex-col bg-white min-h-0"> 
+                        <table className="w-full flex-grow text-left pdf-table table-fixed" style={{ borderCollapse: 'collapse', fontSize: isWholesale ? '0.78rem' : '0.85rem' }}>
                             <thead>
                                 <tr>
                                     {sortedColumns.map((col, idx) => (
@@ -403,8 +465,8 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                                 </tr>
                             </thead>
                             <tbody className="align-top">
-                                {items.map((item, idx) => (
-                                    <tr key={idx} className="break-inside-avoid">
+                                {items.slice(from, to).map((item, i) => { const idx = from + i; return (
+                                    <tr key={idx} data-line className="break-inside-avoid">
                                         {sortedColumns.map((col, cIdx) => (
                                             <td 
                                                 key={col.id} 
@@ -414,7 +476,7 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                                             </td>
                                         ))}
                                     </tr>
-                                ))}
+                                ); })}
                                 {/* Empty Spacer Row (expands to fill vertical space with columns all the way to bottom) */}
                                 <tr style={{ height: '100%' }} className="break-inside-avoid">
                                     {sortedColumns.map((col, cIdx) => (
@@ -426,10 +488,15 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                                 </tr>
                             </tbody>
                         </table>
-                    </div>
                 </div>
 
-                <div className="flex border-t-[2px] border-gray-900 bg-white items-stretch flex-shrink-0">
+                {!isLast ? (
+                <div className="bg-gray-100 border-t-[2px] border-gray-900 text-center py-1 flex-shrink-0 font-bold uppercase text-gray-800 text-[0.65rem]">
+                    Page {page + 1} of {pages.length} • continued on the next page
+                </div>
+                ) : (
+                <div data-part="footer" className="flex-shrink-0">
+                <div className="flex border-t-[2px] border-gray-900 bg-white items-stretch">
                     
                     {/* Left Block (72%) */}
                     <div className="w-[72%] flex flex-col border-r-[2px] border-gray-900">
@@ -607,35 +674,20 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                 
                 {/* Bottom Brand Strip */}
                 <div className="bg-gray-800 text-white text-center py-0.5 uppercase font-semibold text-[0.6rem] tracking-[0.1em]">
-                    {bottomFooterMessage}
+                    {bottomFooterMessage}{pages.length > 1 && ` • Page ${page + 1} of ${pages.length}`}
                 </div>
+                </div>
+                )}
 
+            </div>
             </div>
         );
     };
 
     return (
-        <div ref={ref} className="w-full max-w-[297mm] mx-auto bg-white font-sans h-auto overflow-hidden" style={{ fontFamily: 'Inter, Arial, sans-serif' }}>
-            <style dangerouslySetInnerHTML={{ __html: `
-                @page {
-                    size: ${isA5 ? 'A5 landscape' : 'A4 landscape'};
-                    margin: 0mm !important;
-                }
-                html, body {
-                    height: auto !important;
-                    min-height: 0 !important;
-                    -webkit-print-color-adjust: exact !important;
-                    print-color-adjust: exact !important;
-                }
-                table tr {
-                    page-break-inside: avoid;
-                    break-inside: avoid;
-                }
-                .pdf-table {
-                    border-collapse: collapse;
-                }
-            `}} />
-            <InvoiceCard />
+        <div ref={(node) => { sheetsRef.current = node; if (typeof ref === 'function') ref(node); else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node; }}
+            className="invoice-sheets mx-auto bg-white font-sans" style={{ width: '297mm', fontFamily: 'Inter, Arial, sans-serif' }}>
+            {pages.map(renderSheet)}
         </div>
     );
 });

@@ -11,6 +11,8 @@ import { useAuthStore } from '@/store/authStore';
 import { useBillingStore } from '@/store/billingStore';
 import { InvoiceThermal } from './InvoiceThermal';
 import { ManavataA4Invoice } from '@/components/print/ManavataA4Invoice';
+import { InvoicePrintSheet } from '@/components/print/InvoicePrintSheet';
+import { PaperSelect, useInvoicePaper } from '@/components/print/PaperSelect';
 import { cn } from '@/lib/utils';
 import { useOutletSettings } from '@/hooks/useOutletSettings';
 
@@ -34,6 +36,7 @@ export function InvoicePreviewModal({ isOpen, onClose, invoice, onNewBill, onEdi
     const activeStaff = useBillingStore((s) => s.activeStaff);
     const printRef = useRef<HTMLDivElement>(null);
     const router = useRouter();
+    const paper = useInvoicePaper();
 
     // --- auto-fit (scale) logic for A4 preview ---
     const [viewportEl, setViewportEl] = useState<HTMLDivElement | null>(null);
@@ -79,62 +82,26 @@ export function InvoicePreviewModal({ isOpen, onClose, invoice, onNewBill, onEdi
         ? (settings?.printSettingsWholesale || { columns: [], header: {}, footer: {} })
         : (settings?.printSettingsRetail || { columns: [], header: {}, footer: {} });
 
+    const bill = isThermal ? (
+        <InvoiceThermal ref={printRef} invoice={invoice} config={activeConfig} />
+    ) : (
+        <ManavataA4Invoice
+            invoice={invoice}
+            config={activeConfig}
+            outlet={invoice?.outlet || authOutlet || undefined}
+            billedBy={invoice.billedByName || (invoice as any)?.createdBy?.name || activeStaff?.name || authUser?.name || authUser?.username}
+        />
+    );
+    const thermalPage = printerType === 'thermal_80mm' ? '80mm auto' : '57mm auto';
+
     return (
         <Dialog open={isOpen} onOpenChange={(v) => !v && onClose()}>
             <DialogContent className={cn(
-                "invoice-print-container flex flex-col p-0 gap-0 overflow-hidden print:max-h-none print:overflow-visible print:border-none bg-slate-100/50 print:bg-white text-black",
+                "flex flex-col p-0 gap-0 overflow-hidden bg-slate-100/50 text-black",
                 !isThermal
                     ? "w-[96vw] max-w-[1200px] sm:max-w-[1200px] h-[92vh]"
                     : "max-w-md max-h-[95vh]"
             )}>
-                <style dangerouslySetInnerHTML={{
-                    __html: `
-                        @media print {
-                            @page {
-                                size: ${!isThermal ? 'A4 landscape' : printerType === 'thermal_80mm' ? '80mm auto' : '57mm auto'};
-                                margin: 0mm !important;
-                            }
-                            html, body {
-                                height: auto !important;
-                                min-height: 0 !important;
-                                -webkit-print-color-adjust: exact !important;
-                                print-color-adjust: exact !important;
-                            }
-                            body * { visibility: hidden; }
-                            #print-root, #print-root * { visibility: visible; }
-                            #print-root {
-                                position: absolute !important;
-                                left: 0 !important;
-                                top: 0 !important;
-                                margin: 0 !important;
-                                padding: 0 !important;
-                                width: 100% !important;
-                                max-width: none !important;
-                                height: auto !important;
-                                max-height: none !important;
-                                overflow: visible !important;
-                                transform: none !important;
-                                box-shadow: none !important;
-                            }
-                            .invoice-scroll-area {
-                                overflow: visible !important;
-                                padding: 0 !important;
-                                height: auto !important;
-                            }
-                            .a4-scale-box {
-                                width: 100% !important;
-                                height: auto !important;
-                            }
-                            .a4-scale-inner {
-                                transform: none !important;
-                                width: 100% !important;
-                            }
-                            .invoice-print-container .print\\:hidden, .invoice-print-container .print\\:hidden * {
-                                display: none !important;
-                            }
-                        }
-                    `}} />
-
                 <DialogHeader className="px-4 sm:px-6 py-3 bg-white border-b border-slate-200 flex flex-row flex-wrap items-center justify-between gap-3 shrink-0 print:hidden space-y-0">
                     <div className="flex items-center gap-2 min-w-0">
                         <div className="p-2 bg-primary/10 rounded-lg shrink-0">
@@ -145,7 +112,7 @@ export function InvoicePreviewModal({ isOpen, onClose, invoice, onNewBill, onEdi
                                 {isQuotation ? 'Estimate / Quotation' : 'Invoice'} {documentNumber}
                             </DialogTitle>
                             <p className="text-xs text-slate-500 mt-0.5">
-                                Preview generated for {isThermal ? 'Thermal Receipt' : 'A4 Landscape'}
+                                Preview generated for {isThermal ? 'Thermal Receipt' : paper.label}
                                 {!isThermal && scale < 1 && ` · fit to ${Math.round(scale * 100)}%`}
                             </p>
                         </div>
@@ -167,6 +134,7 @@ export function InvoicePreviewModal({ isOpen, onClose, invoice, onNewBill, onEdi
                                 <Edit className="w-4 h-4 mr-2" /> Edit
                             </Button>
                         )}
+                        {!isThermal && <PaperSelect value={paper.value} onChange={paper.set} />}
                         {/* it had an empty handler: nothing happened. The browser's print window saves a PDF ("Save as PDF"). */}
                         <Button variant="outline" size="sm" onClick={handlePrint} title="Opens the print window: choose “Save as PDF” as the printer to download it">
                             <Download className="w-4 h-4 mr-2" /> PDF
@@ -184,8 +152,8 @@ export function InvoicePreviewModal({ isOpen, onClose, invoice, onNewBill, onEdi
                 >
                     {isThermal ? (
                         <div className="mx-auto bg-white shadow-xl min-h-[500px] print:shadow-none print:m-0 w-full">
-                            <div id="print-root" className="w-full bg-white text-black">
-                                <InvoiceThermal ref={printRef} invoice={invoice} config={activeConfig} />
+                            <div className="w-full bg-white text-black">
+                                {bill}
                             </div>
                         </div>
                     ) : (
@@ -205,14 +173,8 @@ export function InvoicePreviewModal({ isOpen, onClose, invoice, onNewBill, onEdi
                                     transformOrigin: 'top left',
                                 }}
                             >
-                                <div id="print-root" className="w-full bg-white text-black">
-                                    <ManavataA4Invoice
-                                        ref={printRef as any}
-                                        invoice={invoice}
-                                        config={activeConfig}
-                                        outlet={invoice?.outlet || authOutlet || undefined}
-                                        billedBy={invoice.billedByName || (invoice as any)?.createdBy?.name || activeStaff?.name || authUser?.name || authUser?.username}
-                                    />
+                                <div className="w-full bg-white text-black">
+                                    {bill}
                                 </div>
                             </div>
                         </div>
@@ -233,6 +195,11 @@ export function InvoicePreviewModal({ isOpen, onClose, invoice, onNewBill, onEdi
                     </div>
                 </DialogFooter>
             </DialogContent>
+            {isOpen && (
+                <InvoicePrintSheet page={isThermal ? thermalPage : paper.page} zoom={isThermal ? 1 : paper.zoom}>
+                    {bill}
+                </InvoicePrintSheet>
+            )}
         </Dialog>
     );
 }
