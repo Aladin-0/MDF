@@ -75,6 +75,7 @@ export default function QuotationsList() {
                 hospitalName: fullQ.hospitalName || fullQ.hospital_name || null,
                 doctor: fullQ.doctorName || fullQ.doctor_name ? { id: 'mock', name: fullQ.doctorName || fullQ.doctor_name } as any : null,
                 extraDiscountPct: fullQ.extraDiscountPct || fullQ.extra_discount_pct || 0,
+                extraDiscountRupees: Number(fullQ.extraDiscountRupees || 0) || undefined,     // a rupee discount comes back as rupees
                 billingBasis: (fullQ.billingBasis || fullQ.billing_basis || 'MRP') as any,
                 transporterId: fullQ.transporterId || fullQ.transporter_id || '',
                 vehicleNo: fullQ.vehicleNo || fullQ.vehicle_no || '',
@@ -211,6 +212,7 @@ export default function QuotationsList() {
                 hospitalName: fullQ.hospitalName || fullQ.hospital_name || null,
                 doctor: fullQ.doctorName || fullQ.doctor_name ? { id: 'mock', name: fullQ.doctorName || fullQ.doctor_name } as any : null,
                 extraDiscountPct: fullQ.extraDiscountPct || fullQ.extra_discount_pct || 0,
+                extraDiscountRupees: Number(fullQ.extraDiscountRupees || 0) || undefined,     // a rupee discount comes back as rupees
                 billingBasis: (fullQ.billingBasis || fullQ.billing_basis || 'MRP') as any,
                 transporterId: fullQ.transporterId || fullQ.transporter_id || '',
                 vehicleNo: fullQ.vehicleNo || fullQ.vehicle_no || '',

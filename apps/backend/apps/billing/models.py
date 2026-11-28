@@ -959,6 +959,8 @@ class Quotation(models.Model):
     subtotal = models.DecimalField(max_digits=12, decimal_places=2, help_text='Before discount and tax')
     discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     extra_discount_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    extra_discount_rupees = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True,
+                                                help_text='Set when the bill discount was typed in rupees')
     taxable_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     
     cgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)

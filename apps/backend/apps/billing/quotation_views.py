@@ -1,13 +1,52 @@
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
 from rest_framework import generics, status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from django.db import transaction
+from django.db import models, transaction
 from django.utils import timezone
 from .models import Quotation, QuotationItem
 from .serializers import QuotationSerializer
 from apps.core.permissions import IsAuthenticated, IsBillingStaffOrAbove, assert_outlet_access
 from apps.billing.camel_case_helper import convert_dict_to_camel_case
 from .views import SaleCreateView
+
+
+def _fit_decimals(row, model):
+    """
+    Round each money / percent value to the places its column keeps. The screen sends exact figures (a bill discount typed
+    in rupees is a percent such as 3.333333) and the serializer refused the whole quotation for one extra digit.
+    """
+    for field in model._meta.fields:
+        if not isinstance(field, models.DecimalField) or row.get(field.name) in (None, ''):
+            continue
+        try:
+            places = Decimal(1).scaleb(-field.decimal_places)
+            row[field.name] = str(Decimal(str(row[field.name])).quantize(places, rounding=ROUND_HALF_UP))
+        except (InvalidOperation, ValueError):
+            pass                                   # not a usable number: the serializer says so
+
+
+def _retail_prices(item, mrp):
+    """
+    (`rate`, `sale_rate`) of a retail line: the price per pack AFTER the line discount, as the screen sends it, and the
+    price before it. The MRP used to be stored as the rate, which lost the discounted price.
+    """
+    sale_rate = item.get('saleRate') or item.get('sale_rate') or float(mrp or 0)
+    rate = item.get('rate')
+    if rate in (None, ''):
+        rate = float(sale_rate) * (1 - float(item.get('discount_pct') or 0) / 100)
+    return rate, sale_rate
+
+
+def _customer_of_ledger(outlet, ledger_id):
+    """The customer behind the ledger the cashier picked (made from it when it has none), or None."""
+    from apps.accounts.family_accounts import customer_for_ledger
+    from apps.accounts.models import Ledger
+    ledger = Ledger.objects.select_related('linked_customer').filter(id=ledger_id, outlet=outlet).first()
+    if ledger is None:
+        return None
+    return ledger.linked_customer or customer_for_ledger(outlet, ledger)
 
 class QuotationListCreateView(generics.ListCreateAPIView):
     serializer_class = QuotationSerializer
@@ -66,6 +105,8 @@ class QuotationListCreateView(generics.ListCreateAPIView):
             'hospitalName': 'hospital_name',
             'discountAmount': 'discount_amount',
             'extraDiscountPct': 'extra_discount_pct',
+            'extraDiscountRupees': 'extra_discount_rupees',
+            'roundOff': 'round_off',
             'taxableAmount': 'taxable_amount',
             'cgstAmount': 'cgst_amount',
             'sgstAmount': 'sgst_amount',
@@ -82,31 +123,11 @@ class QuotationListCreateView(generics.ListCreateAPIView):
             if camel in data:
                 data[snake] = data.pop(camel)
                 
-        if 'partyLedgerId' in data:
-            party_ledger_id = data.pop('partyLedgerId')
-            if party_ledger_id:
-                try:
-                    from apps.accounts.models import Ledger, Customer
-                    party_ledger = Ledger.objects.select_related('linked_customer').get(
-                        id=party_ledger_id, outlet=outlet
-                    )
-                    if party_ledger.linked_customer:
-                        data['customer'] = party_ledger.linked_customer.id
-                    else:
-                        phone_number = party_ledger.phone or '0000000000'
-                        customer, _ = Customer.objects.get_or_create(
-                            outlet=outlet,
-                            phone=phone_number,
-                            defaults={
-                                'name': party_ledger.name or 'Walk-in Customer',
-                                'address': party_ledger.address or '',
-                            }
-                        )
-                        party_ledger.linked_customer = customer
-                        party_ledger.save(update_fields=['linked_customer'])
-                        data['customer'] = customer.id
-                except Ledger.DoesNotExist:
-                    pass
+        party_ledger_id = data.pop('partyLedgerId', None)
+        if party_ledger_id:
+            customer = _customer_of_ledger(outlet, party_ledger_id)
+            if customer:
+                data['customer'] = customer.id
         # Generate quotation number if not provided
         if not data.get('quotation_no'):
             data['quotation_no'] = generate_quotation_number(outlet_id)
@@ -152,8 +173,7 @@ class QuotationListCreateView(generics.ListCreateAPIView):
                         item['pts'] = float(item.get('pts', 0) or getattr(batch, 'pts', batch.mrp or 0))
                         item['sale_rate'] = float(item.get('rate', 0) or batch.mrp or 0)
                     else:
-                        item['rate'] = float(batch.mrp) if batch.mrp else 0
-                        item['sale_rate'] = float(batch.mrp) if batch.mrp else 0
+                        item['rate'], item['sale_rate'] = _retail_prices(item, batch.mrp)
 
                     item['batch'] = batch.id
                 except (Batch.DoesNotExist, ValidationError):
@@ -169,10 +189,13 @@ class QuotationListCreateView(generics.ListCreateAPIView):
                         item['pts'] = float(item.get('pts', 0) or item.get('mrp', 0))
                         item['sale_rate'] = float(item.get('rate', 0) or item.get('mrp', 0))
                     else:
-                        item['rate'] = float(item.get('mrp', 0))
-                        item['sale_rate'] = float(item.get('saleRate', 0))
+                        item['rate'], item['sale_rate'] = _retail_prices(item, item.get('mrp'))
 
                     item['batch'] = None
+
+        _fit_decimals(data, Quotation)
+        for item in items:
+            _fit_decimals(item, QuotationItem)
 
         serializer = self.get_serializer(data=data)
         if not serializer.is_valid():
@@ -221,10 +244,13 @@ class QuotationDetailView(generics.RetrieveUpdateDestroyAPIView):
         
         if 'outletId' in data:
             data['outlet'] = data.pop('outletId')
-        if 'partyLedgerId' in data:
-            data['customer'] = data.pop('partyLedgerId')
-        elif 'customerId' in data:
+        party_ledger_id = data.pop('partyLedgerId', None)
+        if 'customerId' in data:
             data['customer'] = data.pop('customerId')
+        if party_ledger_id:
+            customer = _customer_of_ledger(instance.outlet, party_ledger_id)
+            if customer:
+                data['customer'] = customer.id
 
         # Map top-level camelCase fields to snake_case
         field_mapping = {
@@ -232,6 +258,8 @@ class QuotationDetailView(generics.RetrieveUpdateDestroyAPIView):
             'hospitalName': 'hospital_name',
             'discountAmount': 'discount_amount',
             'extraDiscountPct': 'extra_discount_pct',
+            'extraDiscountRupees': 'extra_discount_rupees',
+            'roundOff': 'round_off',
             'taxableAmount': 'taxable_amount',
             'cgstAmount': 'cgst_amount',
             'sgstAmount': 'sgst_amount',
@@ -285,13 +313,16 @@ class QuotationDetailView(generics.RetrieveUpdateDestroyAPIView):
                         item['pts'] = float(item.get('pts', 0) or getattr(batch, 'pts', batch.mrp or 0))
                         item['sale_rate'] = float(item.get('rate', 0) or batch.mrp or 0)
                     else:
-                        item['rate'] = float(batch.mrp) if batch.mrp else 0
-                        item['sale_rate'] = float(batch.mrp) if batch.mrp else 0
+                        item['rate'], item['sale_rate'] = _retail_prices(item, batch.mrp)
 
                     item['batch'] = batch.id
                 except Batch.DoesNotExist:
                     pass
                     
+        _fit_decimals(data, Quotation)
+        for item in items:
+            _fit_decimals(item, QuotationItem)
+
         partial = True
         serializer = self.get_serializer(instance, data=data, partial=partial)
         serializer.is_valid(raise_exception=True)
