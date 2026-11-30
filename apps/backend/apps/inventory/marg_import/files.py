@@ -114,10 +114,14 @@ class StockSheet:
 
 
 # column -> the header Marg prints there. A report with other columns is refused, never read by position alone.
-STOCK_COLUMNS = {
-    0: 'Code', 1: 'Product Name', 2: 'Unit', 3: 'Current Stock', 8: 'Cost Price', 9: 'Value', 10: 'M.R.P.',
-    11: 'Purchase Price', 13: 'Company', 16: 'Batch', 18: 'EXP', 19: 'Supplier', 20: 'Inv.No', 22: 'Rack No.', 23: 'Barcode',
+# The columns read, by the header Marg prints. Found by NAME (shops set Marg's report up differently: one has a Barcode
+# column, another does not). The required ones must be there; a report without them is refused, never read by guesswork.
+STOCK_REQUIRED = {
+    'code': 'Code', 'name': 'Product Name', 'unit': 'Unit', 'stock': 'Current Stock', 'cost': 'Cost Price', 'value': 'Value',
+    'mrp': 'M.R.P.', 'purchase': 'Purchase Price', 'company': 'Company', 'batch': 'Batch', 'expiry': 'EXP',
 }
+STOCK_OPTIONAL = {'supplier': 'Supplier', 'invoice': 'Inv.No', 'rack': 'Rack No.', 'sticker': 'Barcode'}
+STOCK_COLUMNS = {**STOCK_REQUIRED, **STOCK_OPTIONAL}
 _AS_ON = re.compile(r'AS ON DATE\s+(\d{1,2})-(\d{1,2})-(\d{4})', re.I)
 
 
@@ -142,10 +146,20 @@ def parse_stock_rows(rows) -> StockSheet:
     head = next((i for i, r in enumerate(rows[:15]) if len(r) > 1 and _text(r[1]) == 'Product Name'), None)
     if head is None:
         raise MargFileError('No "Product Name" header: this is not a Marg stock report.')
-    for col, label in STOCK_COLUMNS.items():
-        got = _text(rows[head][col]) if col < len(rows[head]) else ''
-        if got != label:
-            raise MargFileError(f'Column {col + 1} should be "{label}" but is "{got}": the report layout changed.')
+    where = {}
+    for i, cell in enumerate(rows[head]):
+        label = _text(cell)
+        if label and label not in where:
+            where[label] = i
+    missing = [label for label in STOCK_REQUIRED.values() if label not in where]
+    if missing:
+        raise MargFileError(f'The stock report has no {", ".join(f"{m!r}" for m in missing)} column. Please export the batch-wise '
+                            f'stock report from Marg with these columns.')
+    col = {key: where.get(label) for key, label in STOCK_COLUMNS.items()}
+
+    def cell(r, key):
+        i = col[key]
+        return r[i] if i is not None and i < len(r) else ''
     as_on = None
     for r in rows[:head]:
         m = _AS_ON.search(' '.join(_text(c) for c in r))
@@ -157,17 +171,18 @@ def parse_stock_rows(rows) -> StockSheet:
     company = (_text(rows[0][0]) if rows and rows[0] else '').split('   ')[0].strip()
     sheet = StockSheet(company=company, as_on=as_on)
     for i, r in enumerate(rows[head + 1:], start=head + 2):
-        r = r + [''] * (24 - len(r))
-        name = _text(r[1])
+        name = _text(cell(r, 'name'))
         if not name:
-            if isinstance(r[9], float) and r[9]:      # the grand total line
-                sheet.total_value = _num(r[9], '0.01')
+            total = cell(r, 'value')
+            if isinstance(total, float) and total:      # the grand total line
+                sheet.total_value = _num(total, '0.01')
             continue
         sheet.rows.append(StockRow(
-            line=i, code=_text(r[0]), name=name, unit=_text(r[2]), stock=_num(r[3], '0.001'), cost=_num(r[8]),
-            value=_num(r[9], '0.01'), mrp=_num(r[10], '0.01'), purchase_price=_num(r[11]), company=_text(r[13]),
-            batch=_text(r[16]), expiry=_text(r[18]), supplier=_text(r[19]), invoice_no=_text(r[20]), rack=_text(r[22]),
-            sticker=_text(r[23]),
+            line=i, code=_text(cell(r, 'code')), name=name, unit=_text(cell(r, 'unit')), stock=_num(cell(r, 'stock'), '0.001'),
+            cost=_num(cell(r, 'cost')), value=_num(cell(r, 'value'), '0.01'), mrp=_num(cell(r, 'mrp'), '0.01'),
+            purchase_price=_num(cell(r, 'purchase')), company=_text(cell(r, 'company')), batch=_text(cell(r, 'batch')),
+            expiry=_text(cell(r, 'expiry')), supplier=_text(cell(r, 'supplier')), invoice_no=_text(cell(r, 'invoice')),
+            rack=_text(cell(r, 'rack')), sticker=_text(cell(r, 'sticker')),
         ))
     if not sheet.rows:
         raise MargFileError('The stock report has no rows.')
@@ -334,7 +349,7 @@ def read_daybook(path):
 
 # ── uploads (Settings -> Import from Marg) ────────────────────────────────────────────────────────────────────────
 
-MAX_FILE_BYTES = 200 * 1024 * 1024     # after unzipping; Marg's daybook for a busy year is ~50 MB
+MAX_FILE_BYTES = 600 * 1024 * 1024     # after unzipping; one shop's daybook was ~50 MB, another's 180 MB for 8 months
 
 
 def unpack(data: bytes, label: str) -> bytes:

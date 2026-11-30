@@ -47,6 +47,26 @@ RENUMBERED = re.compile(r'-[A-Z]\d*$')         # amounts within a rupee are "the
 ZERO = Decimal('0')
 
 
+def number_key(number) -> str:
+    """A bill number by its letters and digits: the supplier's "JE-00001" typed as "JE00001" in MediFlow is the same."""
+    return name_key(number or '')
+
+
+def mediflow_since(outlet) -> date | None:
+    """
+    The day the outlet started billing in MediFlow: its first sale bill that was made at the counter (saved within a day of
+    its date), not loaded by an import (an import saves old bills long after their date). From that day on, a shop that
+    still runs Marg too has its sales in BOTH, and they cannot all be told apart (a counter bill often has no customer, or
+    a rounded amount): such Marg bills are skipped unless the user adds them.
+    """
+    from datetime import timedelta
+    from django.db.models import F
+    from apps.billing.models import SaleInvoice
+    first = (SaleInvoice.objects.filter(outlet=outlet, created_at__lte=F('invoice_date') + timedelta(days=1))
+             .order_by('invoice_date').values_list('invoice_date', flat=True).first())
+    return first.date() if first else None
+
+
 def amount_of(entry) -> Decimal:
     """What the voucher is worth: one side of its balanced journal lines (a bill: its grand total)."""
     return sum((a for _, a in entry.lines if a > 0), ZERO)
@@ -174,12 +194,12 @@ def compare(outlet, books) -> list:
     by_day = defaultdict(list)
     for typ, ds in docs.items():
         for d in ds:
-            by_number[(typ, d['number'].strip().upper(), d['day'])].append(d)
+            by_number[(typ, number_key(d['number']), d['day'])].append(d)
             by_day[(typ, d['day'])].append(d)
             # an earlier import gave a number Marg used twice a suffix ("-R", "-R2", "-M"): it is still that voucher
             base = RENUMBERED.sub('', d['number'].strip().upper())
             if base != d['number'].strip().upper():
-                by_number[(typ, base, d['day'])].append(d)
+                by_number[(typ, number_key(base), d['day'])].append(d)
     used = set()
     rows = []
     for i, e in enumerate(entries):
@@ -192,9 +212,9 @@ def compare(outlet, books) -> list:
                'party': (got[1] or v.party) if got else v.party, 'phone': got[0] if got else '', 'amount': float(amount),
                'items': items[:8], 'itemCount': len(items), 'note': (v.note or '')[:120],
                'gstFiled': typ in GST_TYPES and gst_month_filed(v.day)}
-        same = next((d for d in by_number.get((typ, v.number.strip().upper(), v.day), [])
+        same = next((d for d in by_number.get((typ, number_key(v.number), v.day), [])
                      if d['id'] not in used and abs(d['amount'] - amount) <= CLOSE), None) \
-            or next((d for d in by_number.get((typ, v.number.strip().upper(), v.day), []) if d['id'] not in used
+            or next((d for d in by_number.get((typ, number_key(v.number), v.day), []) if d['id'] not in used
                      and d['number'].strip().upper() == v.number.strip().upper()), None)
         if same is not None:
             used.add(same['id'])
@@ -238,6 +258,9 @@ def choice_of(row: dict, choices: dict) -> dict:
     if picked and picked.get('use') in ALLOWED[row['kind']]:
         return picked
     if row['kind'] == NEW:
+        since = choices.get('since')
+        if since and row['date'] >= since:           # MediFlow has its own bills from that day
+            return {'use': SKIP, 'since': True}
         return {'use': (choices.get('bulkNew') or {}).get(row['type']) or ADD}
     if row['kind'] == LOOKALIKE:
         return {'use': choices.get('bulkLike') or SKIP}
@@ -262,17 +285,20 @@ def summary(rows: list, choices: dict, now: dict | None = None) -> dict:
     adds = {t: 0 for t in TYPES}
     money = {t: 0.0 for t in TYPES}
     filed = Counter()
+    since_skipped = 0
     for r in rows:
         counts[r['kind']] += 1
         by_type[r['type']][r['kind']] += 1
         c = choice_of(r, choices)
+        if c and c.get('since'):
+            since_skipped += 1
         if is_change(r, c):
             adds[r['type']] += 1
             money[r['type']] += r['amount']
             if r['gstFiled']:
                 filed[r['date'][:7]] += 1
     return {'counts': counts, 'byType': by_type, 'adds': adds, 'money': {k: round(v, 2) for k, v in money.items()},
-            'needChoice': 0, 'changes': sum(adds.values()),
+            'needChoice': 0, 'changes': sum(adds.values()), 'since': choices.get('since'), 'sinceSkipped': since_skipped,
             'gstFiledMonths': [{'month': m, 'documents': n} for m, n in sorted(filed.items())]}
 
 

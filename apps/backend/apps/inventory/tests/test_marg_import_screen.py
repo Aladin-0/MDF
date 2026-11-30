@@ -1002,3 +1002,43 @@ def test_a_family_mobile_bill_goes_to_the_account_owner(shop):
     run = books_update(client, outlet, daybook_of(bill('R9', '20260607', '9876500041'))).json()
     assert apply(client, run['id'], outlet).json()['status'] == 'done'
     assert SaleInvoice.objects.get(outlet=outlet, invoice_no='R9').customer == owner
+
+
+# ── Sai Medical's files (2026-11-30): a stock report without a Barcode column; MediFlow billing since a day ─────────
+
+def test_a_stock_report_without_a_barcode_column_is_read():
+    head = HEAD[:-1]                                    # Marg set up without the Barcode column (Sai Medical)
+    def line(name, stock, cost, mrp, batch):
+        r = [''] * 23
+        r[0], r[1], r[2], r[3], r[8], r[9], r[10], r[11], r[13], r[16], r[18] = 'C', name, 'TAB.', stock, cost, stock * cost, mrp, cost, 'ACME', batch, '  -   -'
+        return r
+    sheet = files.parse_stock_rows([['SHOP' + ' ' * 40] + [''] * 22, ['STOCK REPORT AS ON DATE 30-11-2026'] + [''] * 22, head, [''] * 23,
+                                    line('KNEE CAP L', 5.0, 100.0, 310.0, 'XL')])
+    assert len(sheet.rows) == 1 and sheet.rows[0].mrp == D('310') and sheet.rows[0].sticker == ''
+    no_mrp = [h if h != 'M.R.P.' else 'MRP X' for h in head]
+    with pytest.raises(files.MargFileError, match="no 'M.R.P.' column"):
+        files.parse_stock_rows([['SHOP'] + [''] * 22, ['STOCK REPORT AS ON DATE 30-11-2026'] + [''] * 22, no_mrp, line('A', 1.0, 1.0, 2.0, 'B')])
+
+
+@pytest.mark.django_db
+def test_a_bill_number_typed_without_its_dash_is_the_same_bill(shop):
+    outlet, boss, client, _ = shop
+    assert apply(client, upload(client, outlet).json()['id'], outlet).json()['status'] == 'done'      # R1 of 1 June
+    run = books_update(client, outlet, daybook_of(bill('R-1', '20260601', '9876500041'))).json()
+    assert run['preview']['books']['counts'] == {'lookalike': 0, 'new': 0, 'same': 1}
+
+
+@pytest.mark.django_db
+def test_marg_bills_from_the_day_mediflow_billing_started_are_skipped_by_default(shop):
+    outlet, boss, client, _ = shop
+    from apps.billing.tests.factories import make_test_invoice
+    assert apply(client, upload(client, outlet).json()['id'], outlet).json()['status'] == 'done'
+    make_test_invoice(outlet, boss, paid=10)                       # the shop bills in MediFlow from today
+    today = date.today()
+    run = books_update(client, outlet, daybook_of(bill('R2', '20260602', '9876500043'), bill('R3', today.strftime('%Y%m%d'), '9876500044'))).json()
+    b = run['preview']['books']
+    assert run['preview']['mediflowSince'] == today.isoformat() and b['since'] == today.isoformat()
+    assert (b['changes'], b['sinceSkipped']) == (1, 1)              # June's bill is added; today's is skipped
+    r = client.post(f'/api/v1/inventory/marg-import/{run["id"]}/stock-choices/', {'since': None}, format='json').json()
+    assert r['books']['changes'] == 2 and r['since'] is None        # the user may take every day's bills
+    assert client.post(f'/api/v1/inventory/marg-import/{run["id"]}/stock-choices/', {'since': 'yesterday'}, format='json').status_code == 400

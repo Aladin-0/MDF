@@ -529,8 +529,14 @@ def execute_books_update(run, apply: bool, user) -> dict:
     say(run.id, 'Comparing with MediFlow\'s bills')
     rows = BU.compare(outlet, books)
     if not apply:
+        choices = dict(run.choices or {})
+        if 'since' not in choices:          # first check: the day MediFlow's own bills start
+            since = BU.mediflow_since(outlet)
+            choices['since'] = since.isoformat() if since else None
+        base['mediflowSince'] = choices['since']
         result['differences'] = {'rows': rows}
-        result['preview'] = {**base, 'books': BU.summary(rows, run.choices or {})}
+        result['choices'] = choices
+        result['preview'] = {**base, 'books': BU.summary(rows, choices)}
         return result
     stored = (run.differences or {}).get('rows') or []
     now = {r['key']: r['kind'] for r in rows}

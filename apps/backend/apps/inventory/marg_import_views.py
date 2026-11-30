@@ -21,7 +21,7 @@ Which files may come alone:
   master alone              -> refused: it changes nothing by itself
 """
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.core.cache import cache
@@ -113,7 +113,7 @@ def run_json(run, detail=False) -> dict:
         ch = run.choices or {}
         out.update(progress=R.progress_of(run.id), preview=run.preview or None, hasAnswers=bool(run.answers_gz), reused=run.reused or {},
                    choices={'use': ch.get('use') or {}, 'fillBlanks': bool(ch.get('fillBlanks')), 'edits': ch.get('edits') or [],
-                            'bulk': ch.get('bulk') or 'keep', 'bulkNew': ch.get('bulkNew') or {}, 'bulkDiffer': ch.get('bulkDiffer') or 'keep', 'bulkLike': ch.get('bulkLike') or 'skip',
+                            'bulk': ch.get('bulk') or 'keep', 'bulkNew': ch.get('bulkNew') or {}, 'bulkDiffer': ch.get('bulkDiffer') or 'keep', 'bulkLike': ch.get('bulkLike') or 'skip', 'since': ch.get('since'),
                             'picks': sum(len(v) for v in (ch.get('picks') or {}).values())},
                    files={'shop': bool(run.shop_form), 'accountant': bool(run.accountant_form), 'report': bool(run.report_xlsx)})
     return out
@@ -533,7 +533,16 @@ class MargStockChoicesView(APIView):
         """Choices of a bills update. The quick choice for look-alikes holds for this import only (never carried)."""
         from apps.inventory.marg_import import books_update as BU
         old = run.choices or {}
-        choices = {'bulkNew': dict(old.get('bulkNew') or {}), 'bulkLike': old.get('bulkLike') or BU.SKIP, 'rows': dict(old.get('rows') or {})}
+        choices = {'bulkNew': dict(old.get('bulkNew') or {}), 'bulkLike': old.get('bulkLike') or BU.SKIP, 'rows': dict(old.get('rows') or {}),
+                   'since': old.get('since')}
+        if 'since' in data:          # "MediFlow has its own bills from": a day, or null (add Marg's bills of every day)
+            if data['since'] in (None, ''):
+                choices['since'] = None
+            else:
+                try:
+                    choices['since'] = date.fromisoformat(str(data['since'])).isoformat()
+                except ValueError:
+                    return _bad('That is not a date.', 'BAD_CHOICE')
         bulk_new = data.get('bulkNew')
         if bulk_new is not None:
             if not isinstance(bulk_new, dict) or any(t not in BU.TYPES or v not in (BU.ADD, BU.SKIP) for t, v in bulk_new.items()):
@@ -567,7 +576,7 @@ class MargStockChoicesView(APIView):
             return _bad('This update is not waiting for choices any more. Please reload the page.', 'NOT_READY', status.HTTP_409_CONFLICT)
         summary = BU.summary(stored.get('rows') or [], choices)
         MargImportRun.objects.filter(id=run.id).update(preview={**(run.preview or {}), 'books': summary})
-        return Response({'books': summary, 'bulkNew': choices['bulkNew'], 'bulkLike': choices['bulkLike']})
+        return Response({'books': summary, 'bulkNew': choices['bulkNew'], 'bulkLike': choices['bulkLike'], 'since': choices['since']})
 
     def _master(self, run, data, stored, by_key):
         from apps.inventory.marg_import import master_update as MU
