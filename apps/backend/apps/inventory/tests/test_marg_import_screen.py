@@ -840,3 +840,94 @@ def test_a_same_one_answer_is_remembered_for_that_pair_only(shop):
     c2 = Customer.objects.create(outlet=outlet, name='Dr Shah', phone='9876500051')
     Ledger.objects.create(outlet=outlet, name='Dr Shah (9876500051)', group=LedgerGroup.objects.get(outlet=outlet, name='Sundry Debtors'), linked_customer=c2)
     assert master_update(client, outlet).json()['preview']['master']['needChoice'] == 1
+
+
+# ── Update bills ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+def bill(no, day, mobile, party='CASH'):
+    return f"""<TALLYMESSAGE><VOUCHER VCHTYPE="Sales" ACTION="Alter"><DATE>{day}</DATE><NARRATION>{no} {mobile}RAVI KUMAR</NARRATION><VOUCHERNUMBER>{no}</VOUCHERNUMBER>
+<PARTYLEDGERNAME>{party}</PARTYLEDGERNAME>
+<LEDGERENTRIES.LIST><LEDGERNAME>{party}</LEDGERNAME><AMOUNT>-1050.00</AMOUNT></LEDGERENTRIES.LIST>
+<LEDGERENTRIES.LIST><LEDGERNAME>SGST SALES TAX 2.5 %</LEDGERNAME><AMOUNT>25.00</AMOUNT></LEDGERENTRIES.LIST>
+<LEDGERENTRIES.LIST><LEDGERNAME>CGST SALES TAX 2.5 %</LEDGERNAME><AMOUNT>25.00</AMOUNT></LEDGERENTRIES.LIST>
+<ALLINVENTORYENTRIES.LIST><STOCKITEMNAME>KNEE CAP L</STOCKITEMNAME><RATE>1050.00/TAB.</RATE><ACTUALQTY>1.000 TAB</ACTUALQTY><BILLEDQTY>1.000 TAB</BILLEDQTY>
+<AMOUNT>1000.00</AMOUNT><ACCOUNTINGALLOCATIONS.LIST><TAXCLASSIFICATIONNAME>LS-GST 5 %</TAXCLASSIFICATIONNAME><LEDGERNAME>GST LOCAL SALES 5 %</LEDGERNAME><AMOUNT>1000.00</AMOUNT></ACCOUNTINGALLOCATIONS.LIST>
+</ALLINVENTORYENTRIES.LIST></VOUCHER></TALLYMESSAGE>"""
+
+
+def daybook_of(*bills_xml, company='TEST PHARMA'):
+    return (f'<ENVELOPE><BODY><IMPORTDATA><REQUESTDESC><STATICVARIABLES><SVCURRENTCOMPANY>{company}</SVCURRENTCOMPANY></STATICVARIABLES>'
+            f'</REQUESTDESC><REQUESTDATA>{"".join(bills_xml)}</REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>')
+
+
+def books_update(client, outlet, daybook):
+    data = {'daybook': io.BytesIO(daybook.encode('latin-1')), 'kind': 'update_books'}
+    data['daybook'].name = 'daybook.xml'
+    return client.post(f'/api/v1/inventory/marg-import/?outletId={outlet.id}', data, format='multipart')
+
+
+def counter_bill_like_r3(outlet, boss):
+    """A bill the shop made in MediFlow on 2 June for the same person, medicine and amount as Marg's R3."""
+    from datetime import datetime
+    from apps.billing.tests.factories import make_test_invoice
+    cust = Customer.objects.get(outlet=outlet, phone='9876500041')
+    b = Batch.objects.get(outlet=outlet, product__name='KNEE CAP L', is_active=True)
+    inv = make_test_invoice(outlet, boss, customer=cust, items=[{'batch': b, 'qty': 1, 'rate': 1050}], paid=1050)
+    SaleInvoice.objects.filter(id=inv.id).update(invoice_date=datetime(2026, 6, 2, 18, 30))
+    return inv
+
+
+@pytest.mark.django_db
+def test_bills_update_adds_new_bills_and_skips_the_rest(shop):
+    outlet, boss, client, _ = shop
+    assert apply(client, upload(client, outlet).json()['id'], outlet).json()['status'] == 'done'      # R1 loaded
+    mine = counter_bill_like_r3(outlet, boss)
+    cash = Ledger.objects.get(outlet=outlet, name='Cash')
+    before = cash.current_balance
+    run = books_update(client, outlet, daybook_of(bill('R1', '20260601', '9876500041'), bill('R2', '20260601', '9876500043'),
+                                                  bill('R3', '20260602', '9876500041'))).json()
+    assert run['mode'] == 'update_books' and run['status'] == 'checked', run['error']
+    b = run['preview']['books']
+    assert b['counts'] == {'lookalike': 1, 'new': 1, 'same': 1}
+    assert b['changes'] == 1                                            # only R2: the look-alike is skipped by default
+    assert b['gstFiledMonths'] == [{'month': '2026-06', 'documents': 1}]   # warned, not blocked
+    like = mrows(client, run['id'], 'lookalike')[0]
+    assert (like['number'], like['mediflow']['number'], like['choice']) == ('R3', mine.invoice_no, {'use': 'skip'})
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    assert sorted(SaleInvoice.objects.filter(outlet=outlet).values_list('invoice_no', flat=True)) == sorted(['R1', 'R2', mine.invoice_no])
+    cash.refresh_from_db()
+    assert cash.current_balance == before + D('1050')                  # the new bill's cash, once
+    r2 = SaleInvoice.objects.get(outlet=outlet, invoice_no='R2')
+    assert (r2.customer.phone, r2.customer.name) == ('9876500043', 'RAVI KUMAR')     # a new mobile becomes a customer
+
+
+@pytest.mark.django_db
+def test_add_all_look_alike_bills_holds_for_this_import_only(shop):
+    outlet, boss, client, _ = shop
+    assert apply(client, upload(client, outlet).json()['id'], outlet).json()['status'] == 'done'
+    counter_bill_like_r3(outlet, boss)
+    run = books_update(client, outlet, daybook_of(bill('R3', '20260602', '9876500041'))).json()
+    r = client.post(f'/api/v1/inventory/marg-import/{run["id"]}/stock-choices/', {'bulkLike': 'add', 'clearRows': True}, format='json').json()
+    assert r['books']['changes'] == 1
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    assert SaleInvoice.objects.filter(outlet=outlet, invoice_no='R3').exists()
+    # the next import starts from "skip" again
+    nxt = books_update(client, outlet, daybook_of(bill('R3', '20260603', '9876500041'))).json()
+    assert nxt['choices']['bulkLike'] == 'skip'
+
+
+@pytest.mark.django_db
+def test_a_bill_for_a_customer_mediflow_lacks_asks_for_the_customers_update_first(shop):
+    outlet, boss, client, _ = shop
+    assert apply(client, upload(client, outlet).json()['id'], outlet).json()['status'] == 'done'
+    run = books_update(client, outlet, daybook_of(bill('R7', '20260605', '9876500044', party='NEW DOCTOR'))).json()
+    r = apply(client, run['id'], outlet).json()
+    assert r['status'] == 'failed' and 'Update customers & products' in r['error']
+    assert not SaleInvoice.objects.filter(outlet=outlet, invoice_no='R7').exists()
+
+
+@pytest.mark.django_db
+def test_bills_update_takes_only_the_daybook(shop):
+    outlet, boss, client, _ = shop
+    r = client.post(f'/api/v1/inventory/marg-import/?outletId={outlet.id}', {'kind': 'update_books'}, format='multipart')
+    assert r.status_code == 400 and 'daybook' in r.json()['error']['message']

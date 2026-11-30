@@ -130,12 +130,13 @@ class Inputs:
     choices: object
 
 
-FULL, STOCK, BOOKS, UPDATE_STOCK, UPDATE_MASTER = 'full', 'stock', 'books', 'update_stock', 'update_master'
-UPDATES = (UPDATE_STOCK, UPDATE_MASTER)
+FULL, STOCK, BOOKS, UPDATE_STOCK, UPDATE_MASTER, UPDATE_BOOKS = 'full', 'stock', 'books', 'update_stock', 'update_master', 'update_books'
+UPDATES = (UPDATE_STOCK, UPDATE_MASTER, UPDATE_BOOKS)
 REPLACING = (FULL, STOCK, BOOKS)        # imports that replace the outlet's data (the lock is about these)
 MODE_WORDS = {
     UPDATE_STOCK: 'Stock update (nothing is deleted; only the changes you chose)',
     UPDATE_MASTER: 'Customers, suppliers, ledgers and products update (nothing is deleted; balances are not touched)',
+    UPDATE_BOOKS: 'Bills update (only bills MediFlow does not have are added; nothing is deleted)',
     FULL: 'Everything: stock, customers, suppliers, ledgers and bills',
     STOCK: 'Only the stock (customers, suppliers, ledgers and bills stay as they are)',
     BOOKS: 'Only customers, suppliers, ledgers and bills (the stock stays as it is)',
@@ -223,7 +224,7 @@ def apply_edits(answers, edits) -> object:
 
 def read_inputs(run) -> Inputs:
     master = ungz(run.master_gz).decode('latin-1') if run.master_gz else ''
-    daybook = ungz(run.daybook_gz).decode('latin-1') if run.daybook_gz and run.mode not in (STOCK, *UPDATES) else ''
+    daybook = ungz(run.daybook_gz).decode('latin-1') if run.daybook_gz and run.mode not in (STOCK, UPDATE_STOCK, UPDATE_MASTER) else ''
     if master:
         check_master(master)
     if daybook:
@@ -513,8 +514,51 @@ def execute_master_update(run, apply: bool, user) -> dict:
     return result
 
 
+def execute_books_update(run, apply: bool, user) -> dict:
+    """Bills update: compare (writes nothing), or add the chosen vouchers in one transaction."""
+    from . import books_update as BU
+    say(run.id, 'Reading the daybook')
+    inputs = read_inputs(run)
+    outlet = run.outlet
+    books = B.build_books(outlet, inputs.vouchers)
+    result = {'company': inputs.company, 'stock_date': None, 'shop_form': None, 'report_xlsx': None, 'accountant_form': None}
+    days = [v.day for v in inputs.vouchers]
+    base = {'company': inputs.company, 'stockDate': None, 'mode': UPDATE_BOOKS, 'modeWords': MODE_WORDS[UPDATE_BOOKS],
+            'reused': run.reused or {}, 'notes': [], 'locked': '',
+            'period': {'from': min(days).isoformat(), 'to': max(days).isoformat()} if days else None}
+    say(run.id, 'Comparing with MediFlow\'s bills')
+    rows = BU.compare(outlet, books)
+    if not apply:
+        result['differences'] = {'rows': rows}
+        result['preview'] = {**base, 'books': BU.summary(rows, run.choices or {})}
+        return result
+    stored = (run.differences or {}).get('rows') or []
+    now = {r['key']: r['kind'] for r in rows}
+    choices = run.choices or {}
+    moved = [r['number'] for r in stored if BU.is_change(r, BU.choice_of(r, choices)) and now.get(r['key']) != r['kind']]
+    if moved:
+        raise ImportRefused(f'Since the check, MediFlow got some of these bills ({", ".join(moved[:5])}). Please compare again.')
+    try:
+        with transaction.atomic():
+            Outlet.objects.select_for_update(no_key=True).get(pk=outlet.pk)
+            others = parties.others_fingerprint(outlet)
+            say(run.id, 'Adding the bills')
+            done = BU.apply_update(run, stored, choices, books, user)
+            if parties.others_fingerprint(outlet) != others:
+                raise ImportRefused('Another outlet would change. Nothing was saved.')
+    except OperationalError as e:
+        if 'deadlock' in str(e).lower():
+            raise ImportRefused('Someone changed the same data at the same moment. Please press the button again.')
+        raise
+    result['differences'] = {'rows': stored}
+    result['preview'] = {**base, 'books': BU.summary(stored, choices), 'result': done}
+    return result
+
+
 def execute(run, apply: bool, user) -> dict:
     """Load the run's files in one transaction; roll it back unless `apply`. Returns what the preview shows and the forms."""
+    if run.mode == UPDATE_BOOKS:
+        return execute_books_update(run, apply, user)
     if run.mode == UPDATE_STOCK:
         return execute_update(run, apply, user)
     if run.mode == UPDATE_MASTER:
@@ -668,6 +712,8 @@ def run_job(run_id, apply: bool, user_id) -> None:
             elif run.mode == UPDATE_MASTER:
                 r = result['preview']['result']
                 m = {'batches': sum(r.values())}
+            elif run.mode == UPDATE_BOOKS:
+                m = {'batches': sum(result['preview']['result']['added'].values())}
             recorder.safe_record('data.imported', actor=user, outlet=run.outlet, entity_type='MargImportRun', entity_id=str(run.id),
                                  entity_label=f'Marg import {result["company"]}',
                                  ctx={'what': f'Marg data of {run.outlet.name} ({MODE_WORDS[run.mode].split(" (")[0].lower()})', 'count': m.get('batches', 0) if run.mode in (STOCK, *UPDATES) else m.get('saleBills', 0)},

@@ -317,7 +317,12 @@ def _split_tax(r):
     return half, r['gst'] - half, ZERO
 
 
-def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None) -> dict:
+def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None, taken: dict | None = None, missing_words: dict | None = None) -> dict:
+    """
+    `taken` (an update into an outlet in use): numbers MediFlow already uses, {'vouchers': set, 'debit_notes': set} (upper
+    case); a Marg number among them gets a suffix (listed as "renumbered"). `missing_words`: {'ledgers': text, 'items': text}
+    replaces the advice in the refusal when a ledger / item is missing.
+    """
     from apps.accounts.models import DebitNote, DebitNoteItem
     from apps.billing.models import SaleInvoice, SaleItem, SalesReturn, SalesReturnItem
     from apps.purchases.models import Distributor, PurchaseInvoice, PurchaseItem
@@ -326,7 +331,8 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None) 
     customers_by_phone = {c.phone: c for c in Customer.objects.filter(outlet=outlet)}
     suppliers = {norm(d.name): d for d in Distributor.objects.filter(outlet=outlet)}
     noon = time(12, 0)
-    used_voucher_nos = set()
+    used_voucher_nos = set((taken or {}).get('vouchers') or ())
+    used_debit_notes = set((taken or {}).get('debit_notes') or ())
     out = defaultdict(list)
     journal = []         # (JournalEntry, [(ledger, dr, cr)])
 
@@ -437,7 +443,16 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None) 
 
         elif v.kind == 'Purchase Return':
             total = sum((dr for l, dr, cr in jlines if dr and norm(l.name) == norm(v.party)), ZERO)
-            note = DebitNote(outlet=outlet, debit_note_no=v.number[:50], date=day, distributor=supplier_for(v.party), reason=f'Marg purchase return {v.number}. {v.note}'.strip(),
+            dn_no = v.number[:50]
+            if dn_no.upper() in used_debit_notes:
+                base, n = f'{dn_no[:45]}-M', 1
+                dn_no = base
+                while dn_no.upper() in used_debit_notes:
+                    n += 1
+                    dn_no = f'{base}{n}'
+                books.fixes.append(Fix('renumbered', v.kind, v.number, ZERO, f'MediFlow already uses {v.number}; this one is {dn_no}'))
+            used_debit_notes.add(dn_no.upper())
+            note = DebitNote(outlet=outlet, debit_note_no=dn_no, date=day, distributor=supplier_for(v.party), reason=f'Marg purchase return {v.number}. {v.note}'.strip(),
                              subtotal=total - gst, gst_amount=gst, total_amount=total, status='adjusted', created_by=staff)
             out['debit_notes'].append(note)
             for r in _items(entry, history, tax):
@@ -454,7 +469,7 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None) 
                 while no.upper() in used_voucher_nos:
                     n += 1
                     no = f'{base}{n}'
-                books.fixes.append(Fix('renumbered', v.kind, v.number, ZERO, f'Marg uses {v.number} twice; this one is {no}'))
+                books.fixes.append(Fix('renumbered', v.kind, v.number, ZERO, f'{v.number} is used already; this one is {no}'))
             used_voucher_nos.add(no.upper())
             bank = any(l.group.name in ('Bank Accounts', 'Bank OD') for l, _, _ in jlines)
             vou = Voucher(outlet=outlet, voucher_type=VOUCHER_KINDS[v.kind], voucher_no=no, date=day, narration=v.note, status='posted',
@@ -467,11 +482,11 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None) 
     if ledgers.missing:
         names = ', '.join(f'"{n}"' for n, _ in ledgers.missing.most_common(6))
         raise ImportRefused(f'The daybook uses {len(ledgers.missing)} ledger(s) that are not in the master file ({names}). '
-                            f'Please choose the master file exported together with this daybook.')
+                            + ((missing_words or {}).get('ledgers') or 'Please choose the master file exported together with this daybook.'))
     if history.missing:
         names = ', '.join(f'"{n}"' for n, _ in history.missing.most_common(6))
         raise ImportRefused(f'The daybook has {len(history.missing)} item(s) MediFlow does not know yet ({names}). '
-                            f'Please choose the master file and the stock report too.')
+                            + ((missing_words or {}).get('items') or 'Please choose the master file and the stock report too.'))
 
     for key, model in (('sales', SaleInvoice), ('sale_items', SaleItem), ('returns', SalesReturn), ('return_items', SalesReturnItem),
                        ('purchases', PurchaseInvoice), ('purchase_items', PurchaseItem), ('debit_notes', DebitNote), ('debit_note_items', DebitNoteItem),
@@ -479,7 +494,7 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None) 
         model.objects.bulk_create(out[key], batch_size=1000)
     JournalEntry.objects.bulk_create([je for je, _ in journal], batch_size=1000)
     JournalLine.objects.bulk_create([JournalLine(journal_entry=je, ledger=l, debit_amount=dr, credit_amount=cr) for je, ls in journal for l, dr, cr in ls], batch_size=2000)
-    return {k: len(v) for k, v in out.items()} | {'journal_entries': len(journal)}
+    return {k: len(v) for k, v in out.items()} | {'journal_entries': len(journal), 'journal_ids': [je.id for je, _ in journal]}
 
 
 def settle(outlet) -> dict:
