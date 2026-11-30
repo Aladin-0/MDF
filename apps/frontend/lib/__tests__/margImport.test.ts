@@ -1,4 +1,4 @@
-import { COMPARE, blockingIssueCount, formatDay, formatValue, isRunning, packFile, type Problems } from '@/lib/margImport';
+import { COMPARE, blockingIssueCount, formatDay, formatValue, isRunning, packFile, resumableRun, type ImportRun, type Problems } from '@/lib/margImport';
 import fixture from '@/lib/permission-matrix.fixture.json';
 import { fallbackPermissions } from '@/lib/access';
 
@@ -37,6 +37,27 @@ describe('margImport helpers', () => {
         const gz = new File([new Uint8Array([0x1f, 0x8b, 1, 2])], 'daybook.xml.gz');
         if (!(gz as any).slice(0, 2).arrayBuffer) return;        // jsdom without Blob.arrayBuffer: nothing to check here
         expect(await packFile(gz)).toBe(gz);
+    });
+});
+
+describe('which run the screen opens on', () => {
+    const run = (o: Partial<ImportRun>): ImportRun => ({
+        id: 'r', status: 'checked', statusLabel: '', error: '', company: '', stockDate: null, createdAt: '2026-11-30T10:00:00',
+        createdBy: '', checkedAt: '2026-11-30T10:01:00', appliedAt: null, appliedBy: '', ...o,
+    });
+    const now = new Date('2026-11-30T12:00:00').getTime();
+
+    it('resumes the newest run while it runs, or a fresh check', () => {
+        expect(resumableRun({ runs: [run({ id: 'a', status: 'importing' })], lastImport: null }, now)?.id).toBe('a');
+        expect(resumableRun({ runs: [run({ id: 'b' })], lastImport: null }, now)?.id).toBe('b');
+    });
+
+    it('never brings back an older check, a check older than a day, or one made before the last import', () => {
+        const done = run({ id: 'done', status: 'done', createdAt: '2026-11-30T11:00:00', appliedAt: '2026-11-30T11:05:00' });
+        expect(resumableRun({ runs: [done, run({ id: 'old' })], lastImport: done }, now)?.id).toBe('done');   // the result, not the old check
+        expect(resumableRun({ runs: [run({ checkedAt: '2026-11-28T10:00:00' })], lastImport: null }, now)).toBeNull();
+        expect(resumableRun({ runs: [run({ id: 'c' })], lastImport: done }, now)).toBeNull();
+        expect(resumableRun({ runs: [], lastImport: null }, now)).toBeNull();
     });
 });
 

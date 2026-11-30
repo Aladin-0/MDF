@@ -30,7 +30,7 @@ from apps.inventory.models import MargImportRun
 PASSWORD_LIMITER = FailureLimiter('marg-import:password', limit=5, window=15 * 60)
 CHECK_VALID_FOR = timedelta(hours=24)
 BUSY = (MargImportRun.QUEUED, MargImportRun.CHECKING, MargImportRun.IMPORTING)
-LIGHT = ('id', 'outlet_id', 'created_by__name', 'created_at', 'status', 'error', 'company', 'stock_date', 'checked_at', 'applied_at', 'applied_by__name')
+LIGHT = ('id', 'outlet_id', 'created_by__name', 'created_at', 'status', 'status_at', 'error', 'company', 'stock_date', 'checked_at', 'applied_at', 'applied_by__name')
 
 
 def _bad(message, code='BAD_REQUEST', http=status.HTTP_400_BAD_REQUEST):
@@ -60,11 +60,20 @@ def _start(run, apply, user):
     marg_import_task.delay(str(run.id), apply, user.id)
 
 
+def _queue(run, apply, user, from_statuses) -> bool:
+    """Move the run to QUEUED and start it, only if it is still in one of `from_statuses` (a double click starts it once)."""
+    moved = MargImportRun.objects.filter(id=run.id, status__in=from_statuses).update(
+        status=MargImportRun.QUEUED, status_at=timezone.now(), error='')
+    if moved:
+        _start(run, apply, user)
+    return bool(moved)
+
+
 def _busy(outlet) -> bool:
+    R.expire_stale(outlet)
     if cache.get(R.busy_key(outlet.id)):
         return True
-    recent = timezone.now() - timedelta(minutes=30)
-    return MargImportRun.objects.filter(outlet=outlet, status__in=BUSY, created_at__gte=recent).exists()
+    return MargImportRun.objects.filter(outlet=outlet, status__in=BUSY).exists()
 
 
 def run_json(run, detail=False) -> dict:
@@ -88,6 +97,7 @@ class MargImportView(APIView):
         outlet = _outlet(request)
         if outlet is None:
             return _bad('Outlet not found', 'OUTLET_NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        R.expire_stale(outlet)
         runs = MargImportRun.objects.filter(outlet=outlet).select_related('created_by', 'applied_by').only(*LIGHT)[:20]
         last = R.last_import(outlet)
         linked = outlet.marg_imports.filter(status=MargImportRun.DONE).exclude(company='').order_by('applied_at').values_list('company', flat=True).first()
@@ -103,6 +113,9 @@ class MargImportView(APIView):
             return _bad('Outlet not found', 'OUTLET_NOT_FOUND', status.HTTP_404_NOT_FOUND)
         if _busy(outlet):
             return _bad('An import of this outlet is already running. Please wait for it to finish.', 'BUSY', status.HTTP_409_CONFLICT)
+        locked = R.lock_reason(outlet)
+        if locked:          # even a check would delete and reload this outlet's books inside a transaction
+            return _bad(locked, 'LOCKED', status.HTTP_409_CONFLICT)
         raw = {}
         for field, label in (('master', 'master'), ('daybook', 'daybook'), ('stock', 'stock report')):
             f = request.FILES.get(field)
@@ -140,6 +153,8 @@ class MargImportRunView(APIView):
         run = _run_for(request, run_id)
         if run is None:
             return _bad('Import not found', 'NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        if R.expire_stale(run.outlet):
+            run = _run_for(request, run_id)
         return Response(run_json(run, detail=True))
 
 
@@ -169,8 +184,12 @@ class MargImportAnswersView(APIView):
         given = sum(len(getattr(answers, k)) for k in ('mrp', 'cost', 'loose', 'stock', 'pack_size', 'tax'))
         if not given:
             return _bad('The form has no answers in it yet (the yellow boxes are empty).', 'EMPTY_FORM')
-        MargImportRun.objects.filter(id=run.id).update(answers_gz=R.gz(data), status=MargImportRun.QUEUED, error='')
-        _start(run, False, request.user)
+        locked = R.lock_reason(run.outlet)
+        if locked:
+            return _bad(locked, 'LOCKED', status.HTTP_409_CONFLICT)
+        MargImportRun.objects.filter(id=run.id).update(answers_gz=R.gz(data))
+        if not _queue(run, False, request.user, (MargImportRun.CHECKED, MargImportRun.FAILED)):
+            return _bad('This import changed meanwhile. Please reload the page.', 'NOT_READY', status.HTTP_409_CONFLICT)
         run = _run_for(request, run_id)
         return Response(run_json(run, detail=True), status=status.HTTP_202_ACCEPTED)
 
@@ -211,8 +230,8 @@ class MargImportApplyView(APIView):
             PASSWORD_LIMITER.record_failure(request.user.id)
             return _bad('Wrong password', 'WRONG_PASSWORD')
         PASSWORD_LIMITER.reset(request.user.id)
-        MargImportRun.objects.filter(id=run.id).update(status=MargImportRun.QUEUED, error='')
-        _start(run, True, request.user)
+        if not _queue(run, True, request.user, (MargImportRun.CHECKED,)):
+            return _bad('This import has already been started.', 'NOT_CHECKED', status.HTTP_409_CONFLICT)
         run = _run_for(request, run_id)
         return Response(run_json(run, detail=True), status=status.HTTP_202_ACCEPTED)
 

@@ -18,7 +18,7 @@ import hashlib
 import io
 import logging
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.apps import apps as django_apps
@@ -65,12 +65,19 @@ def busy_key(outlet_id) -> str:
 
 # ── who may be replaced ──────────────────────────────────────────────────────────────────────────────────────────
 
-LOCK_MODELS = [
-    ('billing.SaleInvoice', 'sale bills'), ('billing.SalesReturn', 'sale returns'), ('billing.DraftInvoice', 'draft bills'),
-    ('purchases.PurchaseInvoice', 'purchases'), ('purchases.PurchaseOrder', 'purchase orders'), ('accounts.Voucher', 'vouchers'),
-    ('accounts.DebitNote', 'purchase returns'), ('accounts.CreditNote', 'credit notes'), ('inventory.StockAdjustment', 'stock adjustments'),
-    ('inventory.Batch', 'stock batches'), ('accounts.Customer', 'customers'), ('purchases.Distributor', 'suppliers'),
+LOCK_MODELS = [         # (model, words, path to the outlet): everything an import would delete that MediFlow users make
+    ('billing.SaleInvoice', 'sale bills', 'outlet'), ('billing.SalesReturn', 'sale returns', 'outlet'),
+    ('billing.DraftInvoice', 'draft bills', 'outlet'), ('billing.Quotation', 'quotations', 'outlet'),
+    ('purchases.PurchaseInvoice', 'purchases', 'outlet'), ('purchases.PurchaseOrder', 'purchase orders', 'outlet'),
+    ('accounts.Voucher', 'vouchers', 'outlet'), ('accounts.JournalEntry', 'journal entries', 'outlet'),
+    ('accounts.DebitNote', 'purchase returns', 'outlet'), ('accounts.CreditNote', 'credit notes', 'outlet'),
+    ('billing.InvoicePayment', 'bill payments', 'outlet'), ('billing.ReceiptEntry', 'receipts', 'outlet'),
+    ('billing.PaymentEntry', 'payments', 'outlet'), ('billing.ExpenseEntry', 'expenses', 'outlet'),
+    ('accounts.PostDatedCheque', 'post-dated cheques', 'customer__outlet'),
+    ('inventory.StockAdjustment', 'stock adjustments', 'outlet'), ('inventory.Batch', 'stock batches', 'outlet'),
+    ('accounts.Customer', 'customers', 'outlet'), ('purchases.Distributor', 'suppliers', 'outlet'),
 ]
+STALE_AFTER = timedelta(minutes=25)        # longer than the task's hard time limit (21 min): such a run is not running any more
 
 
 def last_import(outlet):
@@ -84,8 +91,8 @@ def lock_reason(outlet) -> str:
     last = last_import(outlet)
     since = last.applied_at if last else None
     found = []
-    for label, words in LOCK_MODELS:
-        qs = django_apps.get_model(label)._base_manager.filter(outlet=outlet)
+    for label, words, path in LOCK_MODELS:
+        qs = django_apps.get_model(label)._base_manager.filter(**{path: outlet})
         if since:
             qs = qs.filter(created_at__gt=since)
         n = qs.count()
@@ -309,7 +316,7 @@ def execute(run, apply: bool, user) -> dict:
                     cur.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
             Outlet.objects.select_for_update().get(pk=outlet.pk)        # one import at a time per outlet
             locked = lock_reason(outlet)
-            if apply and locked:
+            if locked:      # not even a check: it would delete and reload the outlet's books inside a transaction
                 raise ImportRefused(locked)
             say(run.id, 'Reading what MediFlow holds now')
             before = outlet_snapshot(outlet, user, start, end)
@@ -359,6 +366,16 @@ def execute(run, apply: bool, user) -> dict:
     return result
 
 
+def expire_stale(outlet) -> int:
+    """A run left waiting / checking / importing past the time limit (a worker restart): failed, so the screen does not spin forever."""
+    from apps.inventory.models import MargImportRun
+    return MargImportRun.objects.filter(
+        outlet=outlet, status__in=(MargImportRun.QUEUED, MargImportRun.CHECKING, MargImportRun.IMPORTING),
+        status_at__lt=timezone.now() - STALE_AFTER,
+    ).update(status=MargImportRun.FAILED, status_at=timezone.now(),
+             error='The server stopped before this finished. Nothing was saved. Please try again.')
+
+
 def run_job(run_id, apply: bool, user_id) -> None:
     """The background job: statuses on the run row (outside the import's transaction), the import itself inside it."""
     from apps.accounts.models import Staff
@@ -366,23 +383,29 @@ def run_job(run_id, apply: bool, user_id) -> None:
     run = MargImportRun.objects.select_related('outlet').get(id=run_id)
     user = Staff.objects.filter(id=user_id).first() or run.created_by
     if not cache.add(busy_key(run.outlet_id), str(run.id), BUSY_TTL):
-        MargImportRun.objects.filter(id=run.id).update(status=MargImportRun.FAILED, error='Another import of this outlet is running. Please wait for it to finish.')
+        MargImportRun.objects.filter(id=run.id, status=MargImportRun.QUEUED).update(
+            status=MargImportRun.FAILED, status_at=timezone.now(), error='Another import of this outlet is running. Please wait for it to finish.')
+        return
+    # start only a run that is still waiting (not one started twice, nor one already given up as stuck)
+    started = MargImportRun.objects.filter(id=run.id, status=MargImportRun.QUEUED).update(
+        status=MargImportRun.IMPORTING if apply else MargImportRun.CHECKING, status_at=timezone.now(), error='')
+    if not started:
+        cache.delete(busy_key(run.outlet_id))
         return
     try:
-        MargImportRun.objects.filter(id=run.id).update(status=MargImportRun.IMPORTING if apply else MargImportRun.CHECKING, error='')
         try:
             result = execute(run, apply, user)
         except (ImportRefused, files.MargFileError) as e:
-            MargImportRun.objects.filter(id=run.id).update(status=MargImportRun.FAILED, error=str(e)[:4000])
+            MargImportRun.objects.filter(id=run.id).update(status=MargImportRun.FAILED, status_at=timezone.now(), error=str(e)[:4000])
             return
         except Exception as e:
             log.exception('marg import %s failed', run.id)
             name = e.__class__.__name__
             words = 'The import took too long and was stopped.' if name == 'SoftTimeLimitExceeded' else f'Something went wrong ({name}). Nothing was saved.'
-            MargImportRun.objects.filter(id=run.id).update(status=MargImportRun.FAILED, error=words)
+            MargImportRun.objects.filter(id=run.id).update(status=MargImportRun.FAILED, status_at=timezone.now(), error=words)
             return
         now = timezone.now()
-        fields = dict(preview=result['preview'], company=result['company'], stock_date=result['stock_date'],
+        fields = dict(status_at=now, preview=result['preview'], company=result['company'], stock_date=result['stock_date'],
                       shop_form=result['shop_form'], accountant_form=result['accountant_form'], report_xlsx=result['report_xlsx'], error='')
         if apply:
             fields.update(status=MargImportRun.DONE, applied_at=now, applied_by=user)

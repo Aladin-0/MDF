@@ -65,6 +65,22 @@ export function isRunning(status: RunStatus | undefined): boolean {
     return status === 'queued' || status === 'checking' || status === 'importing';
 }
 
+const CHECK_VALID_MS = 24 * 60 * 60 * 1000;      // the server refuses to import a check older than a day
+
+/**
+ * The run to show again when the screen opens: only the NEWEST one. A finished import or a failure is shown with its
+ * result; a check only while it can still be imported (made after the last import, less than a day old).
+ */
+export function resumableRun(s: Pick<ImportState, 'runs' | 'lastImport'>, now: number = Date.now()): ImportRun | null {
+    const newest = s.runs[0];
+    if (!newest) return null;
+    if (newest.status !== 'checked') return newest;
+    if (!newest.checkedAt || now - new Date(newest.checkedAt).getTime() > CHECK_VALID_MS) return null;
+    const last = s.lastImport?.appliedAt;
+    if (last && new Date(newest.createdAt).getTime() <= new Date(last).getTime()) return null;
+    return newest;
+}
+
 /** Items that cannot be billed until fixed (missing MRP, cost above MRP): importing them needs a tick. */
 export function blockingIssueCount(p: Problems | undefined | null): number {
     if (!p) return 0;

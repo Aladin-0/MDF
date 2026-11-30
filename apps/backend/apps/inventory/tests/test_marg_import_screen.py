@@ -182,11 +182,14 @@ def test_an_outlet_working_in_mediflow_is_locked(shop):
     # importing again is fine while nothing was made in MediFlow
     again = upload(client, outlet).json()
     assert again['status'] == 'checked' and again['preview']['locked'] == ''
-    # a bill made at the counter after the import locks it
+    # a bill made at the counter after the import locks it: not even a check runs (it would reload the books)
     from apps.billing.tests.factories import make_test_invoice
     make_test_invoice(outlet, boss, paid=10)
     state = client.get(f'/api/v1/inventory/marg-import/?outletId={outlet.id}').json()
     assert 'started working in MediFlow' in state['locked']
+    runs = MargImportRun.objects.count()
+    r = upload(client, outlet)
+    assert r.status_code == 409 and r.json()['error']['code'] == 'LOCKED' and MargImportRun.objects.count() == runs
     r = apply(client, again['id'], outlet)
     assert r.status_code == 409 and r.json()['error']['code'] == 'LOCKED'
 
@@ -195,10 +198,35 @@ def test_an_outlet_working_in_mediflow_is_locked(shop):
 def test_an_outlet_with_data_the_importer_did_not_write_is_locked(shop):
     outlet, boss, client, _ = shop
     Customer.objects.create(outlet=outlet, name='WALK IN', phone='9876500042')
-    run = upload(client, outlet).json()
-    assert 'did not load (1 customers)' in run['preview']['locked']
-    assert apply(client, run['id'], outlet).json()['error']['code'] == 'LOCKED'
+    r = upload(client, outlet)
+    assert r.status_code == 409 and 'did not load (1 customers)' in r.json()['error']['message']
+    assert not MargImportRun.objects.exists()
     assert Customer.objects.filter(outlet=outlet, name='WALK IN').exists()
+
+
+@pytest.mark.django_db
+def test_a_run_is_started_once(shop):
+    outlet, boss, client, _ = shop
+    from apps.inventory.marg_import import run as R
+    run = upload(client, outlet).json()
+    R.run_job(run['id'], True, boss.id)                 # a second delivery of a task, or a task for a run not queued
+    assert MargImportRun.objects.get(id=run['id']).status == 'checked'
+    assert not Batch.objects.filter(outlet=outlet).exists()
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    r = apply(client, run['id'], outlet)                # pressed twice
+    assert r.status_code == 409 and r.json()['error']['code'] == 'NOT_CHECKED'
+
+
+@pytest.mark.django_db
+def test_a_run_stuck_after_a_server_restart_is_failed(shop):
+    outlet, boss, client, _ = shop
+    from datetime import timedelta
+    from django.utils import timezone
+    run = upload(client, outlet).json()
+    MargImportRun.objects.filter(id=run['id']).update(status='importing', status_at=timezone.now() - timedelta(minutes=30))
+    r = client.get(f'/api/v1/inventory/marg-import/{run["id"]}/').json()
+    assert r['status'] == 'failed' and 'Nothing was saved' in r['error']
+    assert client.get(f'/api/v1/inventory/marg-import/?outletId={outlet.id}').json()['busy'] is False
 
 
 @pytest.mark.django_db

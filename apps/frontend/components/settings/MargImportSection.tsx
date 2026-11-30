@@ -12,7 +12,7 @@ import { apiErrorMessage } from '@/lib/apiError';
 import { cn } from '@/lib/utils';
 import {
     COMPARE, FILE_HELP, applyImport, blockingIssueCount, downloadImportFile, fetchImportRun, fetchImportState,
-    formatDay, formatValue, isRunning, uploadAnswers, uploadMargFiles,
+    formatDay, formatValue, isRunning, resumableRun, uploadAnswers, uploadMargFiles,
     type DownloadKind, type FileKind, type ImportRun, type ImportState, type Preview,
 } from '@/lib/margImport';
 import { SettingsSectionHeader } from './SettingsSectionHeader';
@@ -40,7 +40,7 @@ export function MargImportSection() {
             const s = await fetchImportState(outletId);
             setState(s);
             // pick up a check that is still running or waiting to be imported (e.g. after a page reload)
-            const open = s.runs.find((r) => isRunning(r.status) || r.status === 'checked');
+            const open = resumableRun(s);
             if (open) setRun(await fetchImportRun(outletId, open.id));
         } catch (e) {
             setError(apiErrorMessage(e, 'Could not load the import screen.'));
@@ -112,7 +112,7 @@ export function MargImportSection() {
     }
 
     const locked = state?.locked || run?.preview?.locked || '';
-    const showPicker = !run || run.status === 'done' || run.status === 'failed' || run.status === 'checked';
+    const showPicker = !locked && (!run || run.status === 'done' || run.status === 'failed' || run.status === 'checked');
 
     return (
         <div>
@@ -135,7 +135,7 @@ export function MargImportSection() {
                     {locked && (
                         <div className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                             <Lock className="w-4 h-4 mt-0.5 shrink-0" />
-                            <p>{locked} You can still check files to compare them.</p>
+                            <p>{locked}</p>
                         </div>
                     )}
 
@@ -282,12 +282,12 @@ function PreviewPanel({ preview, done }: { preview: Preview; done: boolean }) {
 
             <section className="rounded-lg border overflow-hidden">
                 <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                    <table className="w-full text-xs sm:text-sm">
                         <thead className="bg-muted/50 text-xs text-muted-foreground">
                             <tr>
-                                <th className="text-left font-medium px-3 py-2">What</th>
-                                <th className="text-right font-medium px-3 py-2 whitespace-nowrap">{done ? 'Before' : 'MediFlow now'}</th>
-                                <th className="text-right font-medium px-3 py-2 whitespace-nowrap">After import</th>
+                                <th className="text-left font-medium px-2 sm:px-3 py-2">What</th>
+                                <th className="text-right font-medium px-2 sm:px-3 py-2 whitespace-nowrap">{done ? 'Before' : 'MediFlow now'}</th>
+                                <th className="text-right font-medium px-2 sm:px-3 py-2 whitespace-nowrap">After import</th>
                             </tr>
                         </thead>
                         {COMPARE.map((g) => (
@@ -298,9 +298,9 @@ function PreviewPanel({ preview, done }: { preview: Preview; done: boolean }) {
                                     const b = preview.marg[row.key];
                                     return (
                                         <tr key={row.key}>
-                                            <td className="px-3 py-1.5">{row.label}</td>
-                                            <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground whitespace-nowrap">{formatValue(a, row.money)}</td>
-                                            <td className={cn('px-3 py-1.5 text-right tabular-nums whitespace-nowrap', a !== b && 'font-semibold')}>{formatValue(b, row.money)}</td>
+                                            <td className="px-2 sm:px-3 py-1.5">{row.label}</td>
+                                            <td className="px-1 sm:px-3 py-1.5 text-right tabular-nums text-muted-foreground whitespace-nowrap">{formatValue(a, row.money)}</td>
+                                            <td className={cn('px-2 sm:px-3 py-1.5 text-right tabular-nums whitespace-nowrap', a !== b && 'font-semibold')}>{formatValue(b, row.money)}</td>
                                         </tr>
                                     );
                                 })}
@@ -334,7 +334,7 @@ function PreviewPanel({ preview, done }: { preview: Preview; done: boolean }) {
                     {fixes.map((f) => (
                         <p key={f.label} className="text-sm flex justify-between gap-3">
                             <span>{f.label}</span>
-                            <span className="tabular-nums whitespace-nowrap">{f.count} · {formatValue(f.amount, true)}</span>
+                            <span className="tabular-nums whitespace-nowrap">{f.count}{f.amount ? ` · ${formatValue(f.amount, true)}` : ''}</span>
                         </p>
                     ))}
                     {pr.batchesWithoutSupplier > 0 && (

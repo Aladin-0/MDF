@@ -1,4 +1,5 @@
 from django.db import models
+from django.utils import timezone
 from apps.inventory.pack_rules import PACK_TYPE_LABELS
 from django.core.exceptions import ValidationError
 import uuid
@@ -382,6 +383,7 @@ class MargImportRun(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
     status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=QUEUED)
+    status_at = models.DateTimeField(default=timezone.now)     # when the status last changed: a run stuck in a busy state is failed
     error = models.TextField(blank=True, default='', help_text='Why the check or the import stopped, in plain words')
 
     company = models.CharField(max_length=255, blank=True, default='', help_text="Marg's company name in the files")

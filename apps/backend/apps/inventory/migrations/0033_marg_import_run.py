@@ -4,6 +4,7 @@
 import django.db.models.deletion
 import uuid
 from django.conf import settings
+import django.utils.timezone
 from django.db import migrations, models
 
 
@@ -22,6 +23,7 @@ class Migration(migrations.Migration):
                 ('id', models.UUIDField(default=uuid.uuid4, editable=False, primary_key=True, serialize=False)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('status', models.CharField(choices=[('queued', 'Waiting'), ('checking', 'Checking'), ('checked', 'Checked'), ('importing', 'Importing'), ('done', 'Imported'), ('failed', 'Failed')], default='queued', max_length=12)),
+                ('status_at', models.DateTimeField(default=django.utils.timezone.now)),
                 ('error', models.TextField(blank=True, default='', help_text='Why the check or the import stopped, in plain words')),
                 ('company', models.CharField(blank=True, default='', help_text="Marg's company name in the files", max_length=255)),
                 ('stock_date', models.DateField(blank=True, help_text='The day of the stock report', null=True)),
