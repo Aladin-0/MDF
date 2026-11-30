@@ -24,7 +24,7 @@ from apps.inventory.models import Batch, MargImportRun
 PASSWORD = 'Secret#123'
 
 
-def master_xml(company='TEST PHARMA'):
+def master_xml(company='TEST PHARMA', extra=''):
     return f"""<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC>
 <STATICVARIABLES><SVCURRENTCOMPANY>{company} (From 01-04-2026)</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC><REQUESTDATA>
 <TALLYMESSAGE><GROUP NAME="CURRENT ASSETS" RESERVEDNAME=""><PARENT/></GROUP></TALLYMESSAGE>
@@ -43,13 +43,13 @@ def master_xml(company='TEST PHARMA'):
 <OPENINGVALUE>400.00</OPENINGVALUE><OPENINGRATE>100.00</OPENINGRATE><LANGUAGENAME.LIST><GSTDETAILS.LIST><HSNCODE>9021</HSNCODE><STATEWISEDETAILS.LIST>
 <RATEDETAILS.LIST><GSTRATEDUTYHEAD>Integrated Tax</GSTRATEDUTYHEAD><GSTRATE> 5.00</GSTRATE></RATEDETAILS.LIST></STATEWISEDETAILS.LIST></GSTDETAILS.LIST></LANGUAGENAME.LIST></STOCKITEM></TALLYMESSAGE>
 <TALLYMESSAGE><STOCKITEM NAME="WALKER BOOT" RESERVEDNAME=""><PARENT>ACME</PARENT><BASEUNITS>TAB</BASEUNITS><LANGUAGENAME.LIST><GSTDETAILS.LIST><HSNCODE>9021</HSNCODE>
-<STATEWISEDETAILS.LIST><RATEDETAILS.LIST><GSTRATEDUTYHEAD>Integrated Tax</GSTRATEDUTYHEAD><GSTRATE> 5.00</GSTRATE></RATEDETAILS.LIST></STATEWISEDETAILS.LIST></GSTDETAILS.LIST></LANGUAGENAME.LIST></STOCKITEM></TALLYMESSAGE>
+<STATEWISEDETAILS.LIST><RATEDETAILS.LIST><GSTRATEDUTYHEAD>Integrated Tax</GSTRATEDUTYHEAD><GSTRATE> 5.00</GSTRATE></RATEDETAILS.LIST></STATEWISEDETAILS.LIST></GSTDETAILS.LIST></LANGUAGENAME.LIST></STOCKITEM></TALLYMESSAGE>{extra}
 </REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>"""
 
 
-def daybook_xml(company='TEST PHARMA'):
+def daybook_xml(company='TEST PHARMA', bill='R1', day='20260601'):
     return f"""<ENVELOPE><BODY><IMPORTDATA><REQUESTDESC><STATICVARIABLES><SVCURRENTCOMPANY>{company}</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC><REQUESTDATA>
-<TALLYMESSAGE><VOUCHER VCHTYPE="Sales" ACTION="Alter"><DATE>20260601</DATE><NARRATION>R1 9876500041RAVI KUMAR</NARRATION><VOUCHERNUMBER>R1</VOUCHERNUMBER>
+<TALLYMESSAGE><VOUCHER VCHTYPE="Sales" ACTION="Alter"><DATE>{day}</DATE><NARRATION>{bill} 9876500041RAVI KUMAR</NARRATION><VOUCHERNUMBER>{bill}</VOUCHERNUMBER>
 <PARTYLEDGERNAME>CASH</PARTYLEDGERNAME>
 <LEDGERENTRIES.LIST><LEDGERNAME>CASH</LEDGERNAME><AMOUNT>-1050.00</AMOUNT></LEDGERENTRIES.LIST>
 <LEDGERENTRIES.LIST><LEDGERNAME>SGST SALES TAX 2.5 %</LEDGERNAME><AMOUNT>25.00</AMOUNT></LEDGERENTRIES.LIST>
@@ -65,13 +65,14 @@ HEAD = ['Code', 'Product Name', 'Unit', 'Current Stock', 'Sales Scheme', '', 'Pu
         'Inv.Date', 'Rack No.', 'Barcode']
 
 
-def stock_sheet(company='TEST PHARMA', walker_mrp=0.0):
+def stock_sheet(company='TEST PHARMA', walker_mrp=0.0, extra=(), supplier=''):
     def line(name, stock, cost, mrp, batch=''):
         r = [''] * 24
+        r[19] = supplier
         r[0], r[1], r[2], r[3], r[8], r[9], r[10], r[11], r[13], r[16], r[18] = 'C', name, 'TAB.', float(stock), float(cost), float(stock) * float(cost), float(mrp), float(cost), 'ACME', batch, '  -   -'
         return r
     rows = [[company + ' ' * 50 + 'ADDRESS'] + [''] * 23, ['STOCK REPORT AS ON DATE 24-11-2026'] + [''] * 23, HEAD, [''] * 24,
-            line('KNEE CAP L', 5, 100, 310, 'XL'), line('WALKER BOOT', 1, 2500, walker_mrp)]
+            line('KNEE CAP L', 5, 100, 310, 'XL'), line('WALKER BOOT', 1, 2500, walker_mrp)] + [line(*e) for e in extra]
     return files.parse_stock_rows(rows)
 
 
@@ -90,20 +91,40 @@ def shop(monkeypatch):
     return outlet, boss, client, sheets
 
 
-def upload(client, outlet, company='TEST PHARMA', master=None, daybook=None, stock=None):
+def upload(client, outlet, company='TEST PHARMA', master=None, daybook=None, stock=None, only=('master', 'daybook', 'stock')):
     data = {
         'master': io.BytesIO((master if master is not None else master_xml(company)).encode('latin-1')),
         'daybook': io.BytesIO((daybook if daybook is not None else daybook_xml(company)).encode('latin-1')),
         'stock': io.BytesIO((stock if stock is not None else company).encode()),
     }
+    data = {k: v for k, v in data.items() if k in only}
     for k, v in data.items():
         v.name = f'{k}.xml'
     return client.post(f'/api/v1/inventory/marg-import/?outletId={outlet.id}', data, format='multipart')
 
 
-def apply(client, run_id, outlet, password=PASSWORD, accept=True, confirm=None):
+def apply(client, run_id, outlet, password=PASSWORD, accept=True, confirm=None, shorter=False):
     return client.post(f'/api/v1/inventory/marg-import/{run_id}/apply/', {'confirm': outlet.name if confirm is None else confirm,
-                                                                        'password': password, 'acceptOpenIssues': accept}, format='json')
+                                                                        'password': password, 'acceptOpenIssues': accept,
+                                                                        'acceptShorterBooks': shorter}, format='json')
+
+
+def choose(client, run_id, **body):
+    return client.post(f'/api/v1/inventory/marg-import/{run_id}/choices/', body, format='json')
+
+
+def catalogue(name, **kw):
+    from apps.inventory.models import MasterProduct
+    base = dict(name=name, composition='.', manufacturer='OTHER CO', category='X', drug_type='surgical', schedule_type='OTC',
+                hsn_code='9022', gst_rate=D('12'), pack_size=1, pack_unit='piece', pack_type='box', mrp=D('0'))
+    base.update(kw)
+    return MasterProduct.objects.create(**base)
+
+
+def same_figures(preview):
+    """Loading the same files again changes nothing: every figure after equals the figure before."""
+    now, after = preview['now'], preview['marg']
+    return {k: (now[k], after[k]) for k in now if now[k] != after[k]}
 
 
 @pytest.mark.django_db
@@ -280,3 +301,160 @@ def test_a_new_outlet_without_staff_gets_the_importer_on_its_old_bills(shop):
     assert run['status'] == 'checked', run['error']
     assert apply(client, run['id'], fresh).json()['status'] == 'done'
     assert SaleInvoice.objects.get(outlet=fresh, invoice_no='R1').billed_by == boss
+
+
+# ── Part 2: differences, choices, corrections on the screen ──────────────────────────────────────────────────────
+
+@pytest.mark.django_db
+def test_differences_are_listed_and_the_users_choice_is_loaded_and_remembered(shop):
+    outlet, boss, client, _ = shop
+    product = catalogue('KNEE CAP L')
+    run = upload(client, outlet).json()
+    diffs = run['preview']['problems']['differences']
+    assert {k: v['count'] for k, v in diffs.items()} == {'hsn': 1, 'gst': 1, 'manufacturer': 1}
+    page = client.get(f'/api/v1/inventory/marg-import/{run["id"]}/differences/?field=hsn').json()
+    assert page['total'] == 1 and page['rows'][0]['mediflow'] == '9022' and page['rows'][0]['marg'] == '9021' and page['rows'][0]['use'] == 'marg'
+    # keep MediFlow's HSN, take Marg's company; GST stays on the loader's rule (Marg's)
+    r = choose(client, run['id'], use={'hsn': 'mediflow', 'manufacturer': 'marg'}).json()
+    assert r['status'] == 'checked', r['error']
+    assert r['choices']['use'] == {'hsn': 'mediflow', 'manufacturer': 'marg'}
+    assert r['preview']['problems']['differences']['hsn']['useMediflow'] == 1
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    product.refresh_from_db()
+    assert (product.hsn_code, product.gst_rate, product.manufacturer) == ('9022', D('5'), 'ACME')
+    nxt = upload(client, outlet).json()
+    assert nxt['choices']['use'] == {'hsn': 'mediflow', 'manufacturer': 'marg'}
+
+
+@pytest.mark.django_db
+def test_a_single_pick_counts_only_for_the_values_it_was_made_against(shop):
+    outlet, boss, client, _ = shop
+    catalogue('KNEE CAP L')
+    run = upload(client, outlet).json()
+    row = client.get(f'/api/v1/inventory/marg-import/{run["id"]}/differences/?field=gst').json()['rows'][0]
+    r = choose(client, run['id'], use={'gst': 'each'}, picks={'gst': {row['key']: {'use': 'mediflow', 'mediflow': row['mediflow'], 'marg': row['marg']}}}).json()
+    g = r['preview']['problems']['differences']['gst']
+    assert (g['useMediflow'], g['unchosen']) == (1, 0)
+    assert client.get(f'/api/v1/inventory/marg-import/{run["id"]}/differences/?field=gst').json()['rows'][0]['picked'] == 'mediflow'
+    # Marg's value changed since the pick was made: the row needs choosing again (Marg's is used meanwhile)
+    r = choose(client, run['id'], picks={'gst': {row['key']: {'use': 'mediflow', 'mediflow': row['mediflow'], 'marg': '18%'}}}).json()
+    g = r['preview']['problems']['differences']['gst']
+    assert (g['useMediflow'], g['unchosen']) == (0, 1)
+
+
+@pytest.mark.django_db
+def test_blanks_are_filled_from_mediflow_only_when_asked(shop):
+    outlet, boss, client, sheets = shop
+    sling = '<TALLYMESSAGE><STOCKITEM NAME="ARM SLING" RESERVEDNAME=""><PARENT>ACME</PARENT><BASEUNITS>TAB</BASEUNITS></STOCKITEM></TALLYMESSAGE>'
+    sheets['TEST PHARMA'] = stock_sheet(walker_mrp=4500, extra=[('ARM SLING', 2, 50, 120)])
+    catalogue('ARM SLING', hsn_code='9021', gst_rate=D('5'))
+    run = upload(client, outlet, master=master_xml(extra=sling)).json()
+    assert run['preview']['problems']['issues']['tax_missing']['count'] == 1
+    r = choose(client, run['id'], fillBlanks=True).json()
+    assert 'tax_missing' not in r['preview']['problems']['issues']
+    assert r['preview']['problems']['filled'] == {'hsn': 1, 'gst': 1}
+
+
+@pytest.mark.django_db
+def test_corrections_typed_on_the_screen_are_used(shop):
+    outlet, boss, client, _ = shop
+    run = upload(client, outlet).json()
+    bad = choose(client, run['id'], edits=[{'kind': 'tax_missing', 'product': 'WALKER BOOT', 'hsn': '12'}])
+    assert bad.status_code == 400 and bad.json()['error']['code'] == 'BAD_CHOICE' and 'HSN' in bad.json()['error']['message']
+    bad = choose(client, run['id'], edits=[{'kind': 'mrp_missing', 'product': 'WALKER BOOT', 'mrp': -4}])
+    assert bad.status_code == 400
+    r = choose(client, run['id'], edits=[{'kind': 'mrp_missing', 'product': 'WALKER BOOT', 'batch': '', 'mrp': 4500}]).json()
+    assert r['status'] == 'checked' and 'mrp_missing' not in r['preview']['problems']['issues']
+    assert r['choices']['edits'][0]['mrp'] == 4500
+    assert apply(client, run['id'], outlet, accept=False).json()['status'] == 'done'
+    assert Batch.objects.get(outlet=outlet, product__name='WALKER BOOT', is_active=True).mrp == D('4500')
+
+
+@pytest.mark.django_db
+def test_mediflows_mrp_of_the_same_batch_is_offered_never_filled_in_by_itself(shop):
+    outlet, boss, client, _ = shop
+    assert apply(client, upload(client, outlet).json()['id'], outlet).json()['status'] == 'done'
+    Batch.objects.filter(outlet=outlet, product__name='WALKER BOOT', is_active=True).update(mrp=D('4000'))
+    Batch.objects.filter(outlet=outlet, product__name='KNEE CAP L', is_active=True).update(mrp=D('300'))
+    run = upload(client, outlet).json()
+    p = run['preview']['problems']
+    assert p['issues']['mrp_missing']['rows'][0]['suggest'] == 4000.0       # offered, the item is still "cannot be billed"
+    assert p['differences']['mrp']['count'] == 1                            # Rs 300 here, Rs 310 in Marg
+    r = choose(client, run['id'], use={'mrp': 'mediflow'}).json()
+    assert apply(client, r['id'], outlet).json()['status'] == 'done'
+    assert Batch.objects.get(outlet=outlet, product__name='KNEE CAP L', is_active=True).mrp == D('300')
+
+
+# ── Part 3: one file at a time ───────────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.django_db
+def test_which_files_may_come_alone(shop):
+    outlet, boss, client, _ = shop
+    r = upload(client, outlet, only=('master',))
+    assert r.status_code == 400 and 'goes together with the daybook' in r.json()['error']['message']
+    r = upload(client, outlet, only=('daybook',))
+    assert r.status_code == 400 and 'choose the master file too' in r.json()['error']['message']
+    r = upload(client, outlet, only=('master', 'daybook'))
+    assert r.status_code == 400 and 'choose the stock report too' in r.json()['error']['message']
+    r = client.post(f'/api/v1/inventory/marg-import/?outletId={outlet.id}', {}, format='multipart')
+    assert r.status_code == 400 and 'at least one file' in r.json()['error']['message']
+    assert not MargImportRun.objects.exists()
+
+
+@pytest.mark.django_db
+def test_stock_only_loads_the_stock_and_nothing_else(shop):
+    outlet, boss, client, _ = shop
+    run = upload(client, outlet, only=('stock',)).json()
+    assert run['mode'] == 'stock' and run['status'] == 'checked', run['error']
+    assert run['preview']['marg']['saleBills'] == 0 and run['preview']['marg']['batches'] == 2
+    assert not run['files']['accountant']
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    assert Batch.objects.filter(outlet=outlet, is_active=True).count() == 2
+    assert not SaleInvoice.objects.filter(outlet=outlet).exists() and not Customer.objects.filter(outlet=outlet).exists()
+
+
+@pytest.mark.django_db
+def test_loading_the_same_files_again_changes_no_figure_in_any_mode(shop):
+    outlet, boss, client, sheets = shop
+    creditor = ('<TALLYMESSAGE><GROUP NAME="SUNDRY CREDITORS" RESERVEDNAME=""><PARENT>CURRENT LIABILITIES</PARENT></GROUP></TALLYMESSAGE>'
+                '<TALLYMESSAGE><LEDGER NAME="ACME DIST" RESERVEDNAME=""><PARENT>SUNDRY CREDITORS</PARENT><OPENINGBALANCE>200.00</OPENINGBALANCE></LEDGER></TALLYMESSAGE>')
+    sheets['TEST PHARMA'] = stock_sheet(supplier='ACME DIST')
+    master = master_xml(extra=creditor)
+    full = upload(client, outlet, master=master).json()
+    assert apply(client, full['id'], outlet).json()['status'] == 'done'
+    assert Batch.objects.filter(outlet=outlet, is_active=True, supplier__name='ACME DIST').count() == 2
+    again = upload(client, outlet, master=master).json()
+    assert again['mode'] == 'full' and same_figures(again['preview']) == {}
+    stock = upload(client, outlet, only=('stock',)).json()
+    assert stock['mode'] == 'stock' and list(stock['reused']) == ['master']
+    assert same_figures(stock['preview']) == {}
+    books = upload(client, outlet, only=('daybook',)).json()
+    assert books['mode'] == 'books' and set(books['reused']) == {'master', 'stock'}
+    assert books['status'] == 'checked', books['error']
+    assert same_figures(books['preview']) == {}
+
+
+@pytest.mark.django_db
+def test_a_daybook_with_fewer_bills_needs_a_yes(shop):
+    outlet, boss, client, _ = shop
+    assert apply(client, upload(client, outlet).json()['id'], outlet).json()['status'] == 'done'
+    run = upload(client, outlet, daybook=daybook_xml(bill='R9', day='20260701'), only=('daybook',)).json()
+    assert run['status'] == 'checked', run['error']
+    assert run['preview']['problems']['shorterBooks'] == {'nowBills': 1, 'nowFrom': '2026-06-01', 'margBills': 1, 'margFrom': '2026-07-01'}
+    r = apply(client, run['id'], outlet)
+    assert r.status_code == 400 and r.json()['error']['code'] == 'SHORTER_BOOKS'
+    assert apply(client, run['id'], outlet, shorter=True).json()['status'] == 'done'
+    assert list(SaleInvoice.objects.filter(outlet=outlet).values_list('invoice_no', flat=True)) == ['R9']
+
+
+@pytest.mark.django_db
+def test_a_job_queue_that_is_down_fails_the_run_at_once(shop, monkeypatch):
+    outlet, boss, client, _ = shop
+    from apps.inventory import tasks
+
+    def down(*a, **k):
+        raise ConnectionError('broker down')
+    monkeypatch.setattr(tasks.marg_import_task, 'delay', down)
+    r = upload(client, outlet).json()
+    assert r['status'] == 'failed' and 'could not be reached' in r['error']
+    assert client.get(f'/api/v1/inventory/marg-import/?outletId={outlet.id}').json()['busy'] is False

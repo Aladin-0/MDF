@@ -8,7 +8,10 @@ from apps.inventory.views import (
 
 from apps.inventory.ledger_views import AssignSupplierView, BatchTraceView, StockLedgerProductsView, StockLedgerHealthView
 from apps.inventory.expiry_views import ExpiryListView, ExpiryExportView, ExpiryRemoveView
-from apps.inventory.marg_import_views import MargImportAnswersView, MargImportApplyView, MargImportFileView, MargImportRunView, MargImportView
+from apps.inventory.marg_import_views import (
+    MargImportAnswersView, MargImportApplyView, MargImportChoicesView, MargImportDifferencesView, MargImportFileView,
+    MargImportRunView, MargImportView,
+)
 
 urlpatterns = [
     path('batches/<uuid:batch_id>/', BatchDetailUpdateView.as_view(), name='batch-detail-update'),
@@ -29,6 +32,8 @@ urlpatterns = [
     path('inventory/marg-import/', MargImportView.as_view(), name='marg-import'),
     path('inventory/marg-import/<uuid:run_id>/', MargImportRunView.as_view(), name='marg-import-run'),
     path('inventory/marg-import/<uuid:run_id>/answers/', MargImportAnswersView.as_view(), name='marg-import-answers'),
+    path('inventory/marg-import/<uuid:run_id>/choices/', MargImportChoicesView.as_view(), name='marg-import-choices'),
+    path('inventory/marg-import/<uuid:run_id>/differences/', MargImportDifferencesView.as_view(), name='marg-import-differences'),
     path('inventory/marg-import/<uuid:run_id>/apply/', MargImportApplyView.as_view(), name='marg-import-apply'),
     path('inventory/marg-import/<uuid:run_id>/files/<str:kind>/', MargImportFileView.as_view(), name='marg-import-file'),
     path('inventory/export/excel/', InventoryExportExcelView.as_view(), name='inventory-export-excel'),

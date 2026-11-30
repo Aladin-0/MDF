@@ -38,6 +38,59 @@ def batch_key(product_name, batch_text) -> tuple:
     return name_key(product_name), ' '.join((batch_text or '').upper().split())
 
 
+# ── the user's choices where MediFlow and Marg disagree (Settings -> Import from Marg, "Differences") ─────────────
+# Pack SIZE is not a choice: Marg counts its stock, cost and MRP in its own pack, so the size always follows Marg when
+# Marg has one (MediFlow's only fills a blank). The pack's LABEL (unit and type) is.
+CHOICE_FIELDS = {
+    'hsn': 'HSN code', 'gst': 'GST %', 'label': 'Pack type (unit)', 'manufacturer': 'Company', 'mrp': 'MRP of a batch',
+}
+MEDIFLOW, MARG, EACH = 'mediflow', 'marg', 'each'
+
+
+@dataclass
+class Choices:
+    """
+    use          field -> MEDIFLOW / MARG / EACH. A field not set keeps the loader's own rule (Marg's value; for the
+                 company, MediFlow's), so no choices at all loads exactly what the commands load.
+    fill_blanks  where one side is empty, use the other (HSN / GST / company / pack label from MediFlow's product).
+    picks        field -> {row key: {'use', 'mediflow', 'marg'}}: one row's answer under EACH. It holds the two values it
+                 was made against; if either changed since, the pick no longer counts (the row needs choosing again).
+    """
+    use: dict = field(default_factory=dict)
+    fill_blanks: bool = False
+    picks: dict = field(default_factory=dict)
+
+    @classmethod
+    def from_json(cls, data) -> 'Choices':
+        data = data or {}
+        use = {k: v for k, v in (data.get('use') or {}).items() if k in CHOICE_FIELDS and v in (MEDIFLOW, MARG, EACH)}
+        picks = {k: v for k, v in (data.get('picks') or {}).items() if k in CHOICE_FIELDS and isinstance(v, dict)}
+        return cls(use=use, fill_blanks=bool(data.get('fillBlanks')), picks=picks)
+
+    def decide(self, fld, row_key, mediflow_text, marg_text):
+        """MEDIFLOW / MARG, or None (= the loader's own rule; also an EACH row nobody chose yet)."""
+        mode = self.use.get(fld)
+        if mode in (MEDIFLOW, MARG):
+            return mode
+        if mode == EACH:
+            p = self.picks.get(fld, {}).get(row_key)
+            if isinstance(p, dict) and p.get('use') in (MEDIFLOW, MARG) and p.get('mediflow') == mediflow_text and p.get('marg') == marg_text:
+                return p['use']
+        return None
+
+
+def pack_text(pack: Pack) -> str:
+    return f'{pack.type} of {pack.size} {pack.unit}' if pack.size > 1 else f'1 {pack.unit} ({pack.type})'
+
+
+def gst_text(v) -> str:
+    return '' if v is None else f'{Decimal(v).normalize():f}%'
+
+
+def mrp_text(v) -> str:
+    return f'Rs {rules.money(v)}'
+
+
 @dataclass
 class Issue:
     kind: str
@@ -95,6 +148,10 @@ class Plan:
     issues: list = field(default_factory=list)
     notes: list = field(default_factory=list)
     marg_opening: list = field(default_factory=list)   # (product key, qty, value, rate): Marg's stock on the first day of its books
+    differences: list = field(default_factory=list)    # where MediFlow and Marg both have a value and disagree (see Choices)
+    filled: list = field(default_factory=list)         # blanks filled from the other side (Choices.fill_blanks)
+    choices: Choices = field(default_factory=Choices)
+    old_mrp: dict = field(default_factory=dict)        # (product id, batch) -> (MRP, pack size) of this outlet's batches now
 
     @property
     def books_start(self) -> date:
@@ -178,9 +235,22 @@ def _pack_of(p) -> Pack:
     return Pack(int(p.pack_size or 1), p.pack_unit or '', p.pack_type or '')
 
 
-def build_plan(outlet, items, sheet: StockSheet, answers: Answers | None = None) -> Plan:
+def _diff(plan, fld, key, product, batch, mediflow, marg, decided):
+    plan.differences.append({'field': fld, 'key': key, 'product': product, 'batch': batch, 'mediflow': mediflow, 'marg': marg,
+                             'use': decided or (MEDIFLOW if fld == 'manufacturer' else MARG), 'chosen': decided is not None})
+
+
+def build_plan(outlet, items, sheet: StockSheet, answers: Answers | None = None, choices: Choices | None = None) -> Plan:
     answers = answers or Answers()
+    choices = choices or Choices()
     plan = Plan(outlet=outlet, sheet=sheet)
+    # this outlet's own batches now: the MRP MediFlow has for the same batch (a suggestion for a blank, or a difference)
+    old_mrp = {}
+    from apps.inventory.models import Batch
+    for pid, bno, mrp, size in Batch.objects.filter(outlet=outlet, mrp__gt=0).values_list('product_id', 'batch_no', 'mrp', 'pack_size'):
+        old_mrp[(pid, ' '.join((bno or '').upper().split()))] = (mrp, int(size or 1))
+    plan.old_mrp = old_mrp
+    plan.choices = choices
 
     marg = {}
     for it in items:
@@ -211,6 +281,26 @@ def build_plan(outlet, items, sheet: StockSheet, answers: Answers | None = None)
         hsn, gst = marg_hsn, marg_gst
         if hsn and not rules.valid_hsn(hsn):
             hsn, gst = '', None     # a slip in Marg ("005", 0%): the whole tax line goes to the shop, nothing is overwritten with it
+        mine = product if product is not None and not shared else None      # a product this import may change
+        if mine is not None:
+            p_hsn = (mine.hsn_code or '').strip() if rules.valid_hsn(mine.hsn_code) else ''
+            p_gst = mine.gst_rate if p_hsn else None          # a GST rate without an HSN code is the model's default, not data
+            if hsn and p_hsn and hsn != p_hsn:
+                d = choices.decide('hsn', key, p_hsn, hsn)
+                _diff(plan, 'hsn', key, mine.name, '', p_hsn, hsn, d)
+                if d == MEDIFLOW:
+                    hsn = p_hsn
+            if gst is not None and p_gst is not None and Decimal(gst) != Decimal(p_gst):
+                d = choices.decide('gst', key, gst_text(p_gst), gst_text(gst))
+                _diff(plan, 'gst', key, mine.name, '', gst_text(p_gst), gst_text(gst), d)
+                if d == MEDIFLOW:
+                    gst = p_gst
+            if choices.fill_blanks and not hsn and p_hsn:
+                hsn = p_hsn
+                plan.filled.append({'field': 'hsn', 'product': mine.name, 'value': p_hsn})
+            if choices.fill_blanks and gst is None and p_gst is not None:
+                gst = p_gst
+                plan.filled.append({'field': 'gst', 'product': mine.name, 'value': gst_text(p_gst)})
         if key in answers.tax:
             a_hsn, a_gst = answers.tax[key]
             hsn, gst = a_hsn or hsn, a_gst if a_gst is not None else gst
@@ -219,6 +309,15 @@ def build_plan(outlet, items, sheet: StockSheet, answers: Answers | None = None)
             plan.notes.append(f'{item.name}: Marg says {item.conversion} units in one pack, which cannot be right. It is treated as sold one by one.')
         kind = rules.kind_of(sheet_name or (item.name if item else ''), item.unit if item else '', item.pack_text if item else '')
         pack, source = rules.decide_pack(kind, conversion, _pack_of(product) if product else None, keep_label=shared)
+        if mine is not None:
+            old = _pack_of(mine)
+            alt = Pack(pack.size, old.unit, old.type)          # MediFlow's label on Marg's size
+            usable = not old.errors() and not alt.errors() and (alt.sells_loose or not pack.sells_loose)
+            if usable and (alt.unit, alt.type) != (pack.unit, pack.type):
+                d = choices.decide('label', key, pack_text(alt), pack_text(pack))
+                _diff(plan, 'label', key, mine.name, '', pack_text(alt), pack_text(pack), d)
+                if d == MEDIFLOW:
+                    pack = alt
 
         pp = ProductPlan(
             key=key, name=product.name if product else (sheet_name or item.name), marg=item, product=product,
@@ -239,6 +338,11 @@ def build_plan(outlet, items, sheet: StockSheet, answers: Answers | None = None)
                 pp.changes['gst_rate'] = (product.gst_rate, gst)
             if company and rules.is_blank_text(product.manufacturer):
                 pp.changes['manufacturer'] = (product.manufacturer, company[:255])
+            elif company and name_key(company) != name_key(product.manufacturer):      # Marg's export drops '&' and "'"
+                d = choices.decide('manufacturer', key, product.manufacturer, company[:255])
+                _diff(plan, 'manufacturer', key, product.name, '', product.manufacturer, company[:255], d)
+                if d == MARG:
+                    pp.changes['manufacturer'] = (product.manufacturer, company[:255])
             old = _pack_of(product)
             for f, was, now in (('pack_size', old.size, pack.size), ('pack_unit', old.unit, pack.unit), ('pack_type', old.type, pack.type)):
                 if was != now:
@@ -281,11 +385,25 @@ def _plan_row(plan, pp, r, gst, answers):
     if not qty.packs and not loose:
         return         # nothing certain to put on the shelf for this row (it is on the unclear list)
 
-    p = rules.prices(answers.cost.get(bkey, r.cost), r.purchase_price, answers.mrp.get(bkey, r.mrp), gst)
+    mrp = answers.mrp.get(bkey, r.mrp)
+    stored_no = ' '.join((r.batch or rules.NO_BATCH)[:100].upper().split())      # the batch number as it is saved
+    old = plan.old_mrp.get((pp.product.id, stored_no)) if pp.product is not None else None
+    old = old if old and old[1] == pp.pack.size else None       # only the same batch counted in the same pack
+    suggest = None
+    if old and bkey not in answers.mrp:
+        if r.mrp > 0 and rules.money(old[0]) != rules.money(r.mrp):
+            row = f'{pp.key}|{bkey[1]}'
+            d = plan.choices.decide('mrp', row, mrp_text(old[0]), mrp_text(r.mrp))
+            _diff(plan, 'mrp', row, r.name, r.batch or '', mrp_text(old[0]), mrp_text(r.mrp), d)
+            if d == MEDIFLOW:
+                mrp = old[0]
+        elif r.mrp <= 0:
+            suggest = old[0]       # shown to the user to accept; never filled in by itself (an MRP is never invented)
+    p = rules.prices(answers.cost.get(bkey, r.cost), r.purchase_price, mrp, gst)
     if bkey in answers.cost:     # the shop gave the cost of a full pack: the purchase rate follows it
         p = rules.prices(answers.cost[bkey], 0, p.mrp, gst)
     if p.mrp <= 0:
-        plan.issues.append(Issue(MRP_MISSING, r.name, r))
+        plan.issues.append(Issue(MRP_MISSING, r.name, r, {'suggest': suggest} if suggest else {}))
     elif p.landing > p.mrp:
         plan.issues.append(Issue(COST_ABOVE_MRP, r.name, r, {'landing': p.landing, 'mrp': p.mrp}))
     if bkey not in answers.cost and rules.cost_looks_per_piece(p.landing, p.mrp, pp.pack.size):

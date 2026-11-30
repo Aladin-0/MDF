@@ -465,9 +465,13 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None) 
 
     from .apply import ImportRefused
     if ledgers.missing:
-        raise ImportRefused(f'Marg ledgers with no ledger here (run Phase 2 first): {dict(ledgers.missing.most_common(8))}')
+        names = ', '.join(f'"{n}"' for n, _ in ledgers.missing.most_common(6))
+        raise ImportRefused(f'The daybook uses {len(ledgers.missing)} ledger(s) that are not in the master file ({names}). '
+                            f'Please choose the master file exported together with this daybook.')
     if history.missing:
-        raise ImportRefused(f'Marg items with no product here (run Phase 1 first): {dict(history.missing.most_common(8))}')
+        names = ', '.join(f'"{n}"' for n, _ in history.missing.most_common(6))
+        raise ImportRefused(f'The daybook has {len(history.missing)} item(s) MediFlow does not know yet ({names}). '
+                            f'Please choose the master file and the stock report too.')
 
     for key, model in (('sales', SaleInvoice), ('sale_items', SaleItem), ('returns', SalesReturn), ('return_items', SalesReturnItem),
                        ('purchases', PurchaseInvoice), ('purchase_items', PurchaseItem), ('debit_notes', DebitNote), ('debit_note_items', DebitNoteItem),

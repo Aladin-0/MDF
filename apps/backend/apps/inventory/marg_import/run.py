@@ -24,7 +24,7 @@ from decimal import Decimal
 from django.apps import apps as django_apps
 from django.core.cache import cache
 from django.db import OperationalError, connection, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Min, Q, Sum
 from django.utils import timezone
 
 from apps.core.models import Outlet
@@ -126,47 +126,97 @@ class Inputs:
     notes: list
     sheet: object
     answers: object
+    choices: object
 
 
-def check_texts(master: str, daybook: str) -> None:
-    """Refuse the wrong file (or the files swapped) in words the user understands."""
-    def has(text, tag):          # the element itself, not <STOCKITEMNAME> / <LEDGERNAME> / <VOUCHERNUMBER> inside a bill
-        return re.search(rf'<{tag}[\s>]', text) is not None
-    if not (has(master, 'STOCKITEM') and has(master, 'LEDGER')):
-        if has(master, 'VOUCHER'):
+FULL, STOCK, BOOKS = 'full', 'stock', 'books'
+MODE_WORDS = {
+    FULL: 'Everything: stock, customers, suppliers, ledgers and bills',
+    STOCK: 'Only the stock (customers, suppliers, ledgers and bills stay as they are)',
+    BOOKS: 'Only customers, suppliers, ledgers and bills (the stock stays as it is)',
+}
+
+
+def _has(text, tag):          # the element itself, not <STOCKITEMNAME> / <LEDGERNAME> / <VOUCHERNUMBER> inside a bill
+    return re.search(rf'<{tag}[\s>]', text) is not None
+
+
+def check_master(master: str) -> None:
+    if not (_has(master, 'STOCKITEM') and _has(master, 'LEDGER')):
+        if _has(master, 'VOUCHER'):
             raise files.MargFileError('The file chosen as the MASTER file is the daybook. Please swap the two files.')
         raise files.MargFileError('The master file is not Marg\'s "All Masters" export (it has no items or ledgers).')
-    if not has(daybook, 'VOUCHER'):
-        if has(daybook, 'STOCKITEM'):
+
+
+def check_daybook(daybook: str) -> None:
+    if not _has(daybook, 'VOUCHER'):
+        if _has(daybook, 'STOCKITEM'):
             raise files.MargFileError('The file chosen as the DAYBOOK file is the master file. Please choose the daybook export.')
         raise files.MargFileError('The daybook file is not Marg\'s daybook export (it has no bills).')
 
 
-def company_check(outlet, master_co: str, daybook_co: str, stock_co: str) -> str:
-    """The one Marg company all three files are from, and the one this outlet is linked to. Raises otherwise."""
-    if files.company_key(master_co) != files.company_key(daybook_co):
-        raise files.MargFileError(f'The master file is from "{master_co}" but the daybook is from "{daybook_co}". All three files must be from the same Marg company.')
-    if files.company_key(stock_co) and files.company_key(stock_co) != files.company_key(master_co):
-        raise files.MargFileError(f'The stock report is from "{stock_co}" but the other files are from "{master_co}".')
-    first = outlet.marg_imports.filter(status='done').exclude(company='').order_by('applied_at').values_list('company', flat=True).first()
-    if first and files.company_key(first) != files.company_key(master_co):
-        raise files.MargFileError(f'{outlet.name} is linked to the Marg company "{first}". These files are from "{master_co}".')
-    return master_co
+def check_texts(master: str, daybook: str) -> None:
+    """Refuse the wrong file (or the files swapped) in words the user understands."""
+    check_master(master)
+    check_daybook(daybook)
+
+
+LABELS = {'master': 'master file', 'daybook': 'daybook', 'stock': 'stock report'}
+
+
+def company_check(outlet, found: dict) -> str:
+    """The one Marg company the files are from ({'master': name, ...}; blanks ignored), and the one this outlet is linked to."""
+    named = [(k, v) for k, v in found.items() if files.company_key(v)]
+    if not named:
+        raise files.MargFileError('The files do not say which Marg company they are from. Please export them again from Marg.')
+    first_label, company = named[0]
+    for label, name in named[1:]:
+        if files.company_key(name) != files.company_key(company):
+            raise files.MargFileError(f'The {LABELS[first_label]} is from "{company}" but the {LABELS[label]} is from "{name}". '
+                                      f'All files must be from the same Marg company.')
+    linked = outlet.marg_imports.filter(status='done').exclude(company='').order_by('applied_at').values_list('company', flat=True).first()
+    if linked and files.company_key(linked) != files.company_key(company):
+        raise files.MargFileError(f'{outlet.name} is linked to the Marg company "{linked}". These files are from "{company}".')
+    return company
+
+
+def apply_edits(answers, edits) -> object:
+    """The user's corrections typed on the screen, on top of the shop's form (the screen wins)."""
+    for e in edits or []:
+        bkey = P.batch_key(e.get('product', ''), e.get('batch', ''))
+        if e.get('mrp') is not None:
+            answers.mrp[bkey] = Decimal(str(e['mrp']))
+        if e.get('cost') is not None:
+            answers.cost[bkey] = Decimal(str(e['cost']))
+        if e.get('loose') is not None:
+            answers.loose[bkey] = int(e['loose'])
+        if e.get('stock') is not None:
+            answers.stock[bkey] = int(e['stock'])
+        if e.get('hsn') or e.get('gst') is not None:
+            answers.tax[bkey[0]] = ((e.get('hsn') or '').strip(), Decimal(str(e['gst'])) if e.get('gst') is not None else None)
+    return answers
 
 
 def read_inputs(run) -> Inputs:
-    master = ungz(run.master_gz).decode('latin-1')
-    daybook = ungz(run.daybook_gz).decode('latin-1')
-    check_texts(master, daybook)
-    sheet = files.stock_from_bytes(ungz(run.stock_gz))
-    company = company_check(run.outlet, files.company_of(master), files.company_of(daybook), sheet.company)
-    items = files.parse_items(master)
-    groups, ledgers = files.parse_masters(master)
+    master = ungz(run.master_gz).decode('latin-1') if run.master_gz else ''
+    daybook = ungz(run.daybook_gz).decode('latin-1') if run.daybook_gz and run.mode != STOCK else ''
+    if master:
+        check_master(master)
+    if daybook:
+        check_daybook(daybook)
+    sheet = files.stock_from_bytes(ungz(run.stock_gz)) if run.stock_gz else None
+    company = company_check(run.outlet, {'master': files.company_of(master) if master else '',
+                                         'daybook': files.company_of(daybook) if daybook else '',
+                                         'stock': sheet.company if sheet else ''})
+    items = files.parse_items(master) if master else []
+    groups, ledgers = files.parse_masters(master) if master else ([], [])
     del master
-    vouchers = files.parse_daybook(daybook)
+    vouchers = files.parse_daybook(daybook) if daybook else []
     del daybook
-    answers = report.read_answers(io.BytesIO(ungz(run.answers_gz))) if run.answers_gz else None
-    return Inputs(company, items, groups, ledgers, vouchers, files.notes_from_vouchers(vouchers), sheet, answers)
+    answers = report.read_answers(io.BytesIO(ungz(run.answers_gz))) if run.answers_gz else P.Answers()
+    answers = apply_edits(answers, (run.choices or {}).get('edits'))
+    return Inputs(company, items, groups, ledgers, vouchers, files.notes_from_vouchers(vouchers), sheet, answers,
+                  P.Choices.from_json(run.choices))
 
 
 def hash_files(*blobs: bytes) -> str:
@@ -211,6 +261,7 @@ def outlet_snapshot(outlet, user, start: date, end: date) -> dict:
     out = {
         'productsInStock': len(products),
         'batches': Batch.objects.filter(outlet=outlet, is_active=True).count(),
+        'batchesWithSupplier': Batch.objects.filter(outlet=outlet, is_active=True, supplier__isnull=False).count(),
         'stockPacks': _f(round(packs, 2)),
         'stockValueLanding': _f(round(landing, 2)), 'stockValuePurchase': _f(round(purchase, 2)), 'stockValueMrp': _f(round(mrp, 2)),
         'openingStock': _f(StockLedger.objects.filter(outlet=outlet, txn_type='OPENING').aggregate(v=Sum('value_in'))['v']),
@@ -274,22 +325,67 @@ def _issue_detail(i) -> str:
 def problems_of(plan, pplan, books) -> dict:
     issues = {}
     for kind, label in ISSUE_WORDS.items():
-        found = plan.of(kind)
+        found = plan.of(kind) if plan else []
         if found:
             issues[kind] = {'label': label, 'count': len(found), 'blocksBilling': kind in (P.MRP_MISSING, P.COST_ABOVE_MRP),
-                            'rows': [{'product': i.product, 'batch': i.row.batch if i.row else '', 'detail': _issue_detail(i)} for i in found[:500]]}
+                            'rows': [_issue_row(i) for i in found[:500]]}
     fixes = {}
     for kind, label in (('rounding', 'Paise round-off Marg did not book'), ('double', 'Items Marg wrote twice (kept once)'),
                         ('difference', 'Bills that do not add up in Marg (for the accountant)'), ('renumbered', 'Voucher numbers Marg used twice')):
-        fx = books.of(kind)
+        fx = books.of(kind) if books else []
         if fx:
             fixes[kind] = {'label': label, 'count': len(fx), 'amount': _f(sum((abs(f.amount) for f in fx), ZERO))}
+    differences, filled = {}, {}
+    for d in (plan.differences if plan else []):
+        g = differences.setdefault(d['field'], {'label': P.CHOICE_FIELDS[d['field']], 'count': 0, 'unchosen': 0, 'useMediflow': 0})
+        g['count'] += 1
+        g['useMediflow'] += d['use'] == P.MEDIFLOW
+        g['unchosen'] += (plan.choices.use.get(d['field']) == P.EACH and not d['chosen'])
+    for f in (plan.filled if plan else []):
+        filled[f['field']] = filled.get(f['field'], 0) + 1
     return {
         'issues': issues, 'fixes': fixes,
-        'questions': len(report.shop_questions(plan)),
-        'notes': (plan.notes + pplan.notes)[:50],
-        'batchesWithoutSupplier': sum(pplan.unknown_suppliers.values()),
+        'questions': len(report.shop_questions(plan)) if plan else 0,
+        'notes': ((plan.notes if plan else []) + (pplan.notes if pplan else []))[:50],
+        'batchesWithoutSupplier': sum(pplan.unknown_suppliers.values()) if pplan else 0,
+        'differences': differences, 'filled': filled,
     }
+
+
+def _issue_row(i) -> dict:
+    row = {'product': i.product, 'batch': i.row.batch if i.row else '', 'detail': _issue_detail(i)}
+    if i.detail.get('suggest'):
+        row['suggest'] = _f(i.detail['suggest'])
+    if i.kind == P.QTY_UNCLEAR and i.detail.get('pack_size'):
+        row['packSize'] = i.detail['pack_size']
+    return row
+
+
+def link_batch_suppliers(outlet, sheet) -> int:
+    """Stock only: the new batches get their supplier from the stock report, among the suppliers the outlet already has."""
+    from apps.inventory.models import Batch
+    from apps.purchases.models import Distributor
+    by_norm, by_key = {}, {}
+    for d in Distributor.objects.filter(outlet=outlet).order_by('created_at'):
+        by_norm[parties.norm(d.name)] = d
+        by_key[P.name_key(d.name)] = d
+    # the same reading of the sheet as Phase 2 (parties._plan_batch_suppliers), so a stock-only import links what a full one does
+    rows = {(P.name_key(r.name), parties.norm(r.batch or 'NO-BATCH')): r.supplier for r in sheet.rows}
+    linked = 0
+    for b in Batch.objects.filter(outlet=outlet, is_active=True, supplier__isnull=True).select_related('product'):
+        name = rows.get((P.name_key(b.product.name if b.product else ''), parties.norm(b.batch_no)))
+        d = name and (by_norm.get(parties.norm(name)) or by_key.get(P.name_key(name)))
+        if d:
+            linked += Batch.objects.filter(id=b.id).update(supplier=d)
+    return linked
+
+
+def books_now(outlet) -> dict:
+    """The sale bills the outlet holds now: an import that brings fewer (a short daybook) needs the user's yes."""
+    from apps.billing.models import SaleInvoice
+    agg = SaleInvoice.objects.filter(outlet=outlet).aggregate(n=Count('id'), first=Min('invoice_date'))
+    first = agg['first']
+    return {'bills': agg['n'] or 0, 'from': (first.date() if hasattr(first, 'date') else first).isoformat() if first else None}
 
 
 # ── the run ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -301,14 +397,17 @@ def _xlsx(writer, *args) -> bytes:
 
 
 def execute(run, apply: bool, user) -> dict:
-    """Load everything in one transaction; roll it back unless `apply`. Returns what the preview shows and the forms."""
+    """Load the run's files in one transaction; roll it back unless `apply`. Returns what the preview shows and the forms."""
     say(run.id, 'Reading the files')
     inputs = read_inputs(run)
-    outlet = run.outlet
-    on = inputs.sheet.as_on
+    outlet, mode = run.outlet, run.mode
+    sheet = inputs.sheet if mode in (FULL, STOCK) else None
+    on = sheet.as_on if sheet else max((v.day for v in inputs.vouchers), default=date.today())
     start, end = date(on.year if on.month >= 4 else on.year - 1, 4, 1), max(date.today(), on)
-    result = {'company': inputs.company, 'stock_date': on}
+    result = {'company': inputs.company, 'stock_date': sheet.as_on if sheet else None,
+              'shop_form': None, 'report_xlsx': None, 'accountant_form': None, 'differences': []}
     outer = connection.in_atomic_block
+    plan = pplan = books = None
     try:
         with transaction.atomic():
             if not outer:
@@ -321,41 +420,58 @@ def execute(run, apply: bool, user) -> dict:
             say(run.id, 'Reading what MediFlow holds now')
             before = outlet_snapshot(outlet, user, start, end)
             others = parties.others_fingerprint(outlet)
+            had = books_now(outlet)
 
-            say(run.id, 'Loading the stock')
-            plan = P.build_plan(outlet, inputs.items, inputs.sheet, inputs.answers)
-            result['shop_form'] = _xlsx(report.write_shop_form, plan)
-            result['report_xlsx'] = _xlsx(report.write_workbook, plan)
-            A.apply_products(plan)
-            A.replace_stock(plan)
-            A.verify(plan)
+            if mode in (FULL, STOCK):
+                say(run.id, 'Loading the stock')
+                plan = P.build_plan(outlet, inputs.items, sheet, inputs.answers, inputs.choices)
+                result['shop_form'] = _xlsx(report.write_shop_form, plan)
+                result['report_xlsx'] = _xlsx(report.write_workbook, plan)
+                result['differences'] = plan.differences
+                A.apply_products(plan)
+                A.replace_stock(plan)
+                A.verify(plan)
+                if mode == STOCK:
+                    link_batch_suppliers(outlet, sheet)
 
-            say(run.id, 'Loading ledgers, customers and suppliers')
-            pplan = parties.build_party_plan(outlet, inputs.groups, inputs.ledgers, inputs.notes, inputs.sheet)
-            stock = parties.outlet_stock_fingerprint(outlet)
-            parties.purge(outlet)
-            parties.tidy_twins(inputs.items)
-            parties.rebuild(pplan)
-            parties.verify(pplan)
+            shorter = None
+            if mode in (FULL, BOOKS):
+                say(run.id, 'Loading ledgers, customers and suppliers')
+                pplan = parties.build_party_plan(outlet, inputs.groups, inputs.ledgers, inputs.notes, inputs.sheet)
+                stock = parties.outlet_stock_fingerprint(outlet)
+                parties.purge(outlet)
+                parties.tidy_twins(inputs.items)
+                parties.rebuild(pplan)
+                parties.verify(pplan)
 
-            say(run.id, 'Loading bills, purchases and vouchers')
-            books = B.build_books(outlet, inputs.vouchers)
-            B.purge_books(outlet)
-            B.write_books(books, B.Ledgers(outlet), B.History(outlet, books), made_by=user)
-            B.settle(outlet)
-            B.verify(books)
-            if parties.outlet_stock_fingerprint(outlet) != stock:
-                raise ImportRefused('The stock changed while the books were being loaded.')
+                say(run.id, 'Loading bills, purchases and vouchers')
+                books = B.build_books(outlet, inputs.vouchers)
+                B.purge_books(outlet)
+                B.write_books(books, B.Ledgers(outlet), B.History(outlet, books), made_by=user)
+                B.settle(outlet)
+                B.verify(books)
+                if parties.outlet_stock_fingerprint(outlet) != stock:
+                    raise ImportRefused('The stock changed while the books were being loaded.')
+                sales = [v.day for v in inputs.vouchers if v.kind == 'Sales']
+                new = {'bills': len(sales), 'from': min(sales).isoformat() if sales else None}
+                if had['bills'] and (new['bills'] < had['bills'] or (had['from'] and (not new['from'] or new['from'] > had['from']))):
+                    shorter = {'nowBills': had['bills'], 'nowFrom': had['from'], 'margBills': new['bills'], 'margFrom': new['from']}
+                result['accountant_form'] = _xlsx(report.write_accountant_form, books, outlet.name)
+                if inputs.sheet is not None:      # suppliers the bills added (purchase parties outside Marg's creditors) too
+                    link_batch_suppliers(outlet, inputs.sheet)
             if parties.others_fingerprint(outlet) != others:
                 raise ImportRefused('Another outlet would change. Nothing was saved.')
 
             say(run.id, 'Adding up the result')
             after = outlet_snapshot(outlet, user, start, end)
-            result['accountant_form'] = _xlsx(report.write_accountant_form, books, outlet.name)
+            problems = problems_of(plan, pplan, books)
+            problems['shorterBooks'] = shorter
             result['preview'] = {
-                'company': inputs.company, 'stockDate': on.isoformat(), 'period': {'from': start.isoformat(), 'to': end.isoformat()},
-                'now': before, 'marg': after, 'locked': locked, 'problems': problems_of(plan, pplan, books),
-                'marg_counts': dict(books.counts),
+                'company': inputs.company, 'stockDate': sheet.as_on.isoformat() if sheet else None,
+                'period': {'from': start.isoformat(), 'to': end.isoformat()},
+                'mode': mode, 'modeWords': MODE_WORDS[mode], 'reused': run.reused or {},
+                'now': before, 'marg': after, 'locked': locked, 'problems': problems,
+                'marg_counts': dict(books.counts) if books else {},
             }
             if not apply:
                 transaction.set_rollback(True)
@@ -406,7 +522,8 @@ def run_job(run_id, apply: bool, user_id) -> None:
             return
         now = timezone.now()
         fields = dict(status_at=now, preview=result['preview'], company=result['company'], stock_date=result['stock_date'],
-                      shop_form=result['shop_form'], accountant_form=result['accountant_form'], report_xlsx=result['report_xlsx'], error='')
+                      shop_form=result['shop_form'], accountant_form=result['accountant_form'], report_xlsx=result['report_xlsx'],
+                      differences=result['differences'], error='')
         if apply:
             fields.update(status=MargImportRun.DONE, applied_at=now, applied_by=user)
         else:
@@ -417,8 +534,9 @@ def run_job(run_id, apply: bool, user_id) -> None:
             m = result['preview']['marg']
             recorder.safe_record('data.imported', actor=user, outlet=run.outlet, entity_type='MargImportRun', entity_id=str(run.id),
                                  entity_label=f'Marg import {result["company"]}',
-                                 ctx={'what': f'the Marg books of {run.outlet.name} (stock of {result["stock_date"]:%d-%b-%Y})', 'count': m.get('saleBills', 0)},
-                                 metadata={'company': result['company'], 'stock_date': result['stock_date'].isoformat(), 'batches': m.get('batches'),
+                                 ctx={'what': f'Marg data of {run.outlet.name} ({MODE_WORDS[run.mode].split(" (")[0].lower()})', 'count': m.get('saleBills', 0)},
+                                 metadata={'company': result['company'], 'mode': run.mode, 'reused': run.reused or {},
+                                           'stock_date': result['stock_date'].isoformat() if result['stock_date'] else None, 'batches': m.get('batches'),
                                            'sale_bills': m.get('saleBills'), 'purchases': m.get('purchases'), 'vouchers': m.get('vouchers')},
                                  module='data', action='IMPORT')
     finally:

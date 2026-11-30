@@ -1,16 +1,28 @@
 """
-Settings -> Import from Marg (super admin only). Upload the three Marg files, check them (a full trial load that is rolled
-back: the preview), optionally upload the shop's filled-in form, then import. The work is done by the background job
-(apps/inventory/tasks.py -> marg_import/run.py); these views only take the files, start the job and report on it.
+Settings -> Import from Marg (super admin only). Upload Marg's files, check them (a full trial load that is rolled back:
+the preview), choose what to keep where MediFlow and Marg differ, correct values on the screen or with the shop's
+filled-in form, then import. The work is done by the background job (apps/inventory/tasks.py -> marg_import/run.py);
+these views only take the files, start the job and report on it.
 
-  GET  /inventory/marg-import/?outletId=          lock state, linked Marg company, recent runs
-  POST /inventory/marg-import/?outletId=          files: master, daybook, stock (each may be gzipped) -> starts a check
-  GET  /inventory/marg-import/<id>/               one run: status, progress, the preview
-  POST /inventory/marg-import/<id>/answers/       file: the shop's filled-in form -> checks again with the answers
-  POST /inventory/marg-import/<id>/apply/         {confirm: <outlet name>, password, acceptOpenIssues} -> imports
-  GET  /inventory/marg-import/<id>/files/<kind>/  kind = shop | accountant | report (Excel)
+  GET  /inventory/marg-import/?outletId=            lock state, linked Marg company, files kept from earlier imports, runs
+  POST /inventory/marg-import/?outletId=            files master, daybook, stock (each optional, see `_mode`) -> a check
+  GET  /inventory/marg-import/<id>/                 one run: status, progress, the preview, the choices
+  GET  /inventory/marg-import/<id>/differences/     ?field=&q=&page=  the differences of one field, 50 a page
+  POST /inventory/marg-import/<id>/choices/         {use, fillBlanks, picks, edits} -> checks again with them
+  POST /inventory/marg-import/<id>/answers/         file: the shop's filled-in form -> checks again with the answers
+  POST /inventory/marg-import/<id>/apply/           {confirm: <outlet name>, password, acceptOpenIssues, acceptShorterBooks}
+  GET  /inventory/marg-import/<id>/files/<kind>/    kind = shop | accountant | report (Excel)
+
+Which files may come alone:
+  stock only                -> only the stock is replaced (master items from the last import, when there is one)
+  daybook (+ master)        -> customers, suppliers, ledgers and bills; the stock stays. Needs a master: this upload's or the
+                               last import's; and needs stock loaded from Marg before (the bills' items must exist)
+  all three / daybook+stock -> everything
+  master without daybook    -> refused: the master's ledgers go with the bills that use them
 """
+import logging
 from datetime import timedelta
+from decimal import Decimal
 
 from django.core.cache import cache
 from django.http import HttpResponse
@@ -24,13 +36,16 @@ from apps.core.permissions import CanImportMargData, user_can_access_outlet
 from apps.core.ratelimit import FailureLimiter
 from apps.inventory import expiry as ex
 from apps.inventory.marg_import import files
+from apps.inventory.marg_import import plan as P
+from apps.inventory.marg_import import rules
 from apps.inventory.marg_import import run as R
 from apps.inventory.models import MargImportRun
 
+log = logging.getLogger(__name__)
 PASSWORD_LIMITER = FailureLimiter('marg-import:password', limit=5, window=15 * 60)
 CHECK_VALID_FOR = timedelta(hours=24)
 BUSY = (MargImportRun.QUEUED, MargImportRun.CHECKING, MargImportRun.IMPORTING)
-LIGHT = ('id', 'outlet_id', 'created_by__name', 'created_at', 'status', 'status_at', 'error', 'company', 'stock_date', 'checked_at', 'applied_at', 'applied_by__name')
+LIGHT = ('id', 'outlet_id', 'created_by__name', 'created_at', 'status', 'status_at', 'mode', 'error', 'company', 'stock_date', 'checked_at', 'applied_at', 'applied_by__name')
 
 
 def _bad(message, code='BAD_REQUEST', http=status.HTTP_400_BAD_REQUEST):
@@ -48,7 +63,7 @@ def _outlet(request):
 
 
 def _run_for(request, run_id):
-    run = MargImportRun.objects.select_related('outlet', 'created_by', 'applied_by').defer('master_gz', 'daybook_gz', 'stock_gz').filter(id=run_id).first()
+    run = MargImportRun.objects.select_related('outlet', 'created_by', 'applied_by').defer('master_gz', 'daybook_gz', 'stock_gz', 'differences').filter(id=run_id).first()
     if run is None or not user_can_access_outlet(request.user, run.outlet_id):
         return None
     return run
@@ -57,13 +72,22 @@ def _run_for(request, run_id):
 def _start(run, apply, user):
     from apps.inventory.tasks import marg_import_task
     R.say(run.id, 'Waiting to start')
-    marg_import_task.delay(str(run.id), apply, user.id)
+    try:
+        marg_import_task.delay(str(run.id), apply, user.id)
+    except Exception:            # the job queue is down: say so now instead of leaving the outlet "busy" for half an hour
+        log.exception('marg import %s could not be queued', run.id)
+        MargImportRun.objects.filter(id=run.id, status=MargImportRun.QUEUED).update(
+            status=MargImportRun.FAILED, status_at=timezone.now(),
+            error='The background worker could not be reached. Nothing was changed. Please try again in a minute.')
 
 
-def _queue(run, apply, user, from_statuses) -> bool:
-    """Move the run to QUEUED and start it, only if it is still in one of `from_statuses` (a double click starts it once)."""
+def _queue(run, apply, user, from_statuses, **save) -> bool:
+    """
+    Move the run to QUEUED and start it, only if it is still in one of `from_statuses` (a double click starts it once).
+    `save` (new answers / choices) is written in the same update: they never land on a run that is being imported.
+    """
     moved = MargImportRun.objects.filter(id=run.id, status__in=from_statuses).update(
-        status=MargImportRun.QUEUED, status_at=timezone.now(), error='')
+        status=MargImportRun.QUEUED, status_at=timezone.now(), error='', **save)
     if moved:
         _start(run, apply, user)
     return bool(moved)
@@ -84,10 +108,114 @@ def run_json(run, detail=False) -> dict:
         'checkedAt': run.checked_at.isoformat() if run.checked_at else None,
         'appliedAt': run.applied_at.isoformat() if run.applied_at else None, 'appliedBy': run.applied_by.name if run.applied_by_id else '',
     }
+    out.update(mode=run.mode, modeWords=R.MODE_WORDS.get(run.mode, ''))
     if detail:
-        out.update(progress=R.progress_of(run.id), preview=run.preview or None, hasAnswers=bool(run.answers_gz),
+        ch = run.choices or {}
+        out.update(progress=R.progress_of(run.id), preview=run.preview or None, hasAnswers=bool(run.answers_gz), reused=run.reused or {},
+                   choices={'use': ch.get('use') or {}, 'fillBlanks': bool(ch.get('fillBlanks')), 'edits': ch.get('edits') or [],
+                            'picks': sum(len(v) for v in (ch.get('picks') or {}).values())},
                    files={'shop': bool(run.shop_form), 'accountant': bool(run.accountant_form), 'report': bool(run.report_xlsx)})
     return out
+
+
+def _kept(outlet) -> dict:
+    """The newest imported copy of each file kind: what a partial upload can lean on. kind -> {'id', 'date'}."""
+    out = {}
+    for kind in ('master', 'stock'):
+        r = (MargImportRun.objects.filter(outlet=outlet, status=MargImportRun.DONE, **{f'{kind}_gz__isnull': False})
+             .order_by('-applied_at').values('id', 'applied_at').first())
+        if r:
+            out[kind] = {'id': str(r['id']), 'date': r['applied_at'].date().isoformat()}
+    return out
+
+
+def _mode(given: set, kept: dict):
+    """(mode, files to take from the last import) for the files chosen, or raise MargFileError in plain words."""
+    if not given:
+        raise files.MargFileError('Please choose at least one file.')
+    if 'master' in given and 'daybook' not in given:
+        raise files.MargFileError('The master file goes together with the daybook (it holds the ledgers the bills use). '
+                                  'Choose the daybook too, or choose only the stock report.')
+    if 'daybook' not in given:
+        return R.STOCK, (['master'] if 'master' in kept else [])
+    reuse = []
+    if 'master' not in given:
+        if 'master' not in kept:
+            raise files.MargFileError('The daybook needs Marg\'s ledgers: please choose the master file too '
+                                      '(this outlet has no earlier import to take them from).')
+        reuse.append('master')
+    if 'stock' in given:
+        return R.FULL, reuse
+    if 'stock' not in kept:
+        raise files.MargFileError('MediFlow has no stock from Marg for this outlet yet, so the bills\' items are missing. '
+                                  'Please choose the stock report too (or all three files).')
+    return R.BOOKS, reuse + ['stock']       # the stock report of the last import only tells the batches' suppliers
+
+
+GST_RATES = {Decimal(x) for x in ('0', '0.1', '0.25', '1', '1.5', '3', '5', '6', '7.5', '12', '18', '28')}
+
+
+def _num(v, what, whole=False, low=Decimal('0'), high=Decimal('1000000')):
+    try:
+        d = Decimal(str(v))
+    except Exception:
+        raise ValueError(f'{what} must be a number.')
+    if not d.is_finite() or d < low or d > high or (whole and d != d.to_integral_value()):
+        raise ValueError(f'{what} must be {"a whole number " if whole else ""}between {low} and {high}.')
+    return int(d) if whole else float(d)
+
+
+def clean_edits(raw) -> list:
+    """The corrections typed on the screen, checked. Raises ValueError with words for the user."""
+    if not isinstance(raw, list) or len(raw) > 5000:
+        raise ValueError('Too many corrections at once.')
+    out = []
+    for e in raw:
+        if not isinstance(e, dict) or not str(e.get('product') or '').strip():
+            raise ValueError('A correction is missing its product.')
+        c = {'product': str(e['product'])[:255], 'batch': str(e.get('batch') or '')[:100], 'kind': str(e.get('kind') or '')[:30]}
+        name = c['product'] + (f' ({c["batch"]})' if c['batch'] else '')
+        if e.get('mrp') not in (None, ''):
+            c['mrp'] = _num(e['mrp'], f'MRP of {name}', low=Decimal('0.01'))
+        if e.get('cost') not in (None, ''):
+            c['cost'] = _num(e['cost'], f'Cost of {name}', low=Decimal('0.01'))
+        if e.get('loose') not in (None, ''):
+            c['loose'] = _num(e['loose'], f'Loose pieces of {name}', whole=True, high=Decimal('10000'))
+        if e.get('stock') not in (None, ''):
+            c['stock'] = _num(e['stock'], f'Packs counted of {name}', whole=True)
+        if e.get('hsn') not in (None, ''):
+            if not rules.valid_hsn(str(e['hsn'])):
+                raise ValueError(f'HSN of {name} must be 4, 6 or 8 digits.')
+            c['hsn'] = str(e['hsn']).strip()
+        if e.get('gst') not in (None, ''):
+            g = Decimal(str(_num(e['gst'], f'GST of {name}', high=Decimal('28'))))
+            if g not in GST_RATES:
+                raise ValueError(f'GST of {name} must be one of 0, 0.25, 3, 5, 12, 18 or 28.')
+            c['gst'] = float(g)
+        if len(c) > 3:
+            out.append(c)
+    return out
+
+
+def clean_choices(data, stored: dict) -> dict:
+    """The stored choices with this request's changes on top. `picks` holds only changed rows ({'use': null} removes one)."""
+    use = data.get('use') if isinstance(data.get('use'), dict) else (stored.get('use') or {})
+    use = {k: v for k, v in use.items() if k in P.CHOICE_FIELDS and v in (P.MEDIFLOW, P.MARG, P.EACH)}
+    picks = {k: dict(v) for k, v in (stored.get('picks') or {}).items() if k in P.CHOICE_FIELDS}
+    for fld, rows in (data.get('picks') or {}).items():
+        if fld not in P.CHOICE_FIELDS or not isinstance(rows, dict):
+            continue
+        mine = picks.setdefault(fld, {})
+        for key, p in rows.items():
+            if not isinstance(p, dict) or p.get('use') not in (P.MEDIFLOW, P.MARG):
+                mine.pop(str(key), None)
+            else:
+                mine[str(key)[:300]] = {'use': p['use'], 'mediflow': str(p.get('mediflow') or '')[:300], 'marg': str(p.get('marg') or '')[:300]}
+    if sum(len(v) for v in picks.values()) > 20000:
+        raise ValueError('Too many single choices. Choose a whole column instead.')
+    edits = clean_edits(data['edits']) if 'edits' in data else (stored.get('edits') or [])
+    fill = bool(data['fillBlanks']) if 'fillBlanks' in data else bool(stored.get('fillBlanks'))
+    return {'use': use, 'fillBlanks': fill, 'picks': picks, 'edits': edits}
 
 
 class MargImportView(APIView):
@@ -103,7 +231,7 @@ class MargImportView(APIView):
         linked = outlet.marg_imports.filter(status=MargImportRun.DONE).exclude(company='').order_by('applied_at').values_list('company', flat=True).first()
         return Response({
             'outlet': {'id': str(outlet.id), 'name': outlet.name},
-            'locked': R.lock_reason(outlet), 'linkedCompany': linked or '', 'busy': _busy(outlet),
+            'locked': R.lock_reason(outlet), 'linkedCompany': linked or '', 'busy': _busy(outlet), 'kept': _kept(outlet),
             'lastImport': run_json(last) if last else None, 'runs': [run_json(r) for r in runs],
         })
 
@@ -120,26 +248,47 @@ class MargImportView(APIView):
         for field, label in (('master', 'master'), ('daybook', 'daybook'), ('stock', 'stock report')):
             f = request.FILES.get(field)
             if f is None:
-                return _bad(f'Please choose the {label} file.', 'FILE_MISSING')
+                continue
             try:
                 raw[field] = files.unpack(f.read(), 'stock' if field == 'stock' else label)
             except files.MargFileError as e:
                 return _bad(str(e), 'BAD_FILE')
             except Exception:
                 return _bad(f'The {label} file could not be read. Please export it again from Marg.', 'BAD_FILE')
+        kept = _kept(outlet)
         try:
-            master_text, daybook_text = raw['master'].decode('latin-1'), raw['daybook'].decode('latin-1')
-            R.check_texts(master_text, daybook_text)
-            sheet = files.stock_from_bytes(raw['stock'])
-            company = R.company_check(outlet, files.company_of(master_text), files.company_of(daybook_text), sheet.company)
+            mode, reuse = _mode(set(raw), kept)
+        except files.MargFileError as e:
+            return _bad(str(e), 'FILE_MISSING')
+        try:
+            found = {}
+            if 'master' in raw:
+                text = raw['master'].decode('latin-1')
+                R.check_master(text)
+                found['master'] = files.company_of(text)
+            if 'daybook' in raw:
+                text = raw['daybook'].decode('latin-1')
+                R.check_daybook(text)
+                found['daybook'] = files.company_of(text)
+            sheet = files.stock_from_bytes(raw['stock']) if 'stock' in raw else None
+            if sheet is not None:
+                found['stock'] = sheet.company
+            company = R.company_check(outlet, found)
         except files.MargFileError as e:
             return _bad(str(e), 'BAD_FILE')
-        previous = MargImportRun.objects.filter(outlet=outlet, answers_gz__isnull=False).order_by('-created_at').values_list('answers_gz', flat=True).first()
+        blobs = {k: R.gz(v) for k, v in raw.items()}
+        for kind in reuse:              # the file of the newest import that holds one
+            blobs[kind] = bytes(MargImportRun.objects.filter(id=kept[kind]['id']).values_list(f'{kind}_gz', flat=True).first())
+        older = MargImportRun.objects.filter(outlet=outlet).order_by('-created_at')
+        answers = older.filter(answers_gz__isnull=False).values_list('answers_gz', flat=True).first()
+        choices = next((c for c in older.values_list('choices', flat=True)[:20] if c), {})
         run = MargImportRun.objects.create(
-            outlet=outlet, created_by=request.user, company=company, stock_date=sheet.as_on,
-            files_sha256=R.hash_files(raw['master'], raw['daybook'], raw['stock']),
-            master_gz=R.gz(raw['master']), daybook_gz=R.gz(raw['daybook']), stock_gz=R.gz(raw['stock']),
-            answers_gz=bytes(previous) if previous else None,     # the shop's answers from the last time are applied again
+            outlet=outlet, created_by=request.user, company=company, stock_date=sheet.as_on if sheet and mode != R.BOOKS else None,
+            mode=mode, reused={k: kept[k]['date'] for k in reuse},
+            files_sha256=R.hash_files(*(raw[k] for k in sorted(raw))),
+            master_gz=blobs.get('master'), daybook_gz=blobs.get('daybook'), stock_gz=blobs.get('stock'),
+            answers_gz=bytes(answers) if answers else None,     # the shop's answers from the last time are applied again
+            choices=choices,                                    # and the choices made on this screen
         )
         _start(run, False, request.user)
         run.refresh_from_db()
@@ -156,6 +305,58 @@ class MargImportRunView(APIView):
         if R.expire_stale(run.outlet):
             run = _run_for(request, run_id)
         return Response(run_json(run, detail=True))
+
+
+class MargImportDifferencesView(APIView):
+    """The differences one check found for one field, 50 a page (a full catalogue can differ in thousands of rows)."""
+    permission_classes = [CanImportMargData]
+    PAGE = 50
+
+    def get(self, request, run_id):
+        run = MargImportRun.objects.filter(id=run_id).only('id', 'outlet_id', 'differences', 'choices').first()
+        if run is None or not user_can_access_outlet(request.user, run.outlet_id):
+            return _bad('Import not found', 'NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        fld = request.query_params.get('field') or ''
+        q = ' '.join((request.query_params.get('q') or '').upper().split())
+        rows = [d for d in (run.differences or []) if d.get('field') == fld and (not q or q in (d.get('product') or '').upper())]
+        try:
+            page = max(int(request.query_params.get('page') or 1), 1)
+        except ValueError:
+            page = 1
+        picks = ((run.choices or {}).get('picks') or {}).get(fld, {})
+        chunk = rows[(page - 1) * self.PAGE: page * self.PAGE]
+        for d in chunk:
+            p = picks.get(d['key'])
+            d['picked'] = p['use'] if p and p.get('mediflow') == d['mediflow'] and p.get('marg') == d['marg'] else None
+        return Response({'field': fld, 'label': P.CHOICE_FIELDS.get(fld, ''), 'rows': chunk, 'total': len(rows), 'page': page,
+                         'pages': max((len(rows) + self.PAGE - 1) // self.PAGE, 1)})
+
+
+class MargImportChoicesView(APIView):
+    """Save what to keep where MediFlow and Marg differ, and the corrections typed on the screen; then check again."""
+    permission_classes = [CanImportMargData]
+
+    def post(self, request, run_id):
+        run = _run_for(request, run_id)
+        if run is None:
+            return _bad('Import not found', 'NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        if run.status not in (MargImportRun.CHECKED, MargImportRun.FAILED):
+            return _bad('Wait for the check to finish first.', 'NOT_READY', status.HTTP_409_CONFLICT)
+        if _busy(run.outlet):
+            return _bad('An import of this outlet is already running. Please wait for it to finish.', 'BUSY', status.HTTP_409_CONFLICT)
+        if not isinstance(request.data, dict):
+            return _bad('Nothing to save.')
+        try:
+            choices = clean_choices(request.data, run.choices or {})
+        except ValueError as e:
+            return _bad(str(e), 'BAD_CHOICE')
+        locked = R.lock_reason(run.outlet)
+        if locked:
+            return _bad(locked, 'LOCKED', status.HTTP_409_CONFLICT)
+        if not _queue(run, False, request.user, (MargImportRun.CHECKED, MargImportRun.FAILED), choices=choices):
+            return _bad('This import changed meanwhile. Please reload the page.', 'NOT_READY', status.HTTP_409_CONFLICT)
+        run = _run_for(request, run_id)
+        return Response(run_json(run, detail=True), status=status.HTTP_202_ACCEPTED)
 
 
 class MargImportAnswersView(APIView):
@@ -187,8 +388,7 @@ class MargImportAnswersView(APIView):
         locked = R.lock_reason(run.outlet)
         if locked:
             return _bad(locked, 'LOCKED', status.HTTP_409_CONFLICT)
-        MargImportRun.objects.filter(id=run.id).update(answers_gz=R.gz(data))
-        if not _queue(run, False, request.user, (MargImportRun.CHECKED, MargImportRun.FAILED)):
+        if not _queue(run, False, request.user, (MargImportRun.CHECKED, MargImportRun.FAILED), answers_gz=R.gz(data)):
             return _bad('This import changed meanwhile. Please reload the page.', 'NOT_READY', status.HTTP_409_CONFLICT)
         run = _run_for(request, run_id)
         return Response(run_json(run, detail=True), status=status.HTTP_202_ACCEPTED)
@@ -220,6 +420,9 @@ class MargImportApplyView(APIView):
         blocking = [v for v in problems.values() if v.get('blocksBilling')]
         if blocking and not request.data.get('acceptOpenIssues'):
             return _bad('Some items cannot be billed yet (missing MRP or cost above MRP). Tick the box to import anyway.', 'OPEN_ISSUES')
+        shorter = (run.preview or {}).get('problems', {}).get('shorterBooks')
+        if shorter and not request.data.get('acceptShorterBooks'):
+            return _bad('The daybook has fewer bills than MediFlow holds now. Tick the box to replace them anyway.', 'SHORTER_BOOKS')
         password = str(request.data.get('password') or '')
         if not password:
             return _bad('Enter your password to confirm.', 'PASSWORD_REQUIRED')
