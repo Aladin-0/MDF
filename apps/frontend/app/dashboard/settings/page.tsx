@@ -14,17 +14,19 @@ import { AttendanceSettingsSection } from '@/components/settings/AttendanceSetti
 import { NotificationsSection } from '@/components/settings/NotificationsSection';
 import { PreferencesSection } from '@/components/settings/PreferencesSection';
 import { DataManagementSection } from '@/components/settings/DataManagementSection';
+import { MargImportSection } from '@/components/settings/MargImportSection';
 import { Button } from '@/components/ui/button';
 import { useSettingsStore } from '@/store/settingsStore';
 
 const SECTION_IDS: SectionId[] = [
     'outlet', 'gst', 'printer', 'billing', 'pricing', 'purchasing', 'attendance',
-    'notifications', 'preferences', 'data',
+    'notifications', 'preferences', 'data', 'import',
 ];
 
 function SettingsPageContent() {
     const { hasPermission } = usePermissions();
     const canManageSettings = hasPermission('manage_settings');
+    const canImportMarg = hasPermission('import_marg_data');
     const searchParams = useSearchParams();
 
     const [activeSection, setActiveSection] = useState<SectionId>(
@@ -34,10 +36,11 @@ function SettingsPageContent() {
     // Deep link / keyboard shortcut: /dashboard/settings?tab=gst opens that section.
     const requestedTab = searchParams.get('tab');
     useEffect(() => {
-        if (canManageSettings && requestedTab && (SECTION_IDS as string[]).includes(requestedTab)) {
+        if (canManageSettings && requestedTab && (SECTION_IDS as string[]).includes(requestedTab)
+            && (requestedTab !== 'import' || canImportMarg)) {
             setActiveSection(requestedTab as SectionId);
         }
-    }, [requestedTab, canManageSettings]);
+    }, [requestedTab, canManageSettings, canImportMarg]);
     const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
     const [discardKey, setDiscardKey] = useState(0);
 
@@ -96,6 +99,7 @@ function SettingsPageContent() {
                         setActiveSection(id);
                     }}
                     hasUnsavedChanges={hasUnsavedChanges}
+                    hidden={canImportMarg ? [] : ['import']}
                 />
 
                 {/* Right content panel */}
@@ -129,6 +133,9 @@ function SettingsPageContent() {
                     )}
                     {activeSection === 'data' && (
                         <DataManagementSection />
+                    )}
+                    {activeSection === 'import' && canImportMarg && (
+                        <MargImportSection />
                     )}
                 </div>
             </div>

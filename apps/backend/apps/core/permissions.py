@@ -617,7 +617,19 @@ def effective_permissions(user):
     if role == 'super_admin':
         perms.update({'view_all_outlets', 'manage_outlets'})       # outlet-isolation bypass
         perms.add('view_audit_trail')                              # audit.permissions.IsSuperAdmin (the audit trail is for the super admin only)
+        perms.add('import_marg_data')                              # CanImportMargData (Settings -> Import from Marg)
     return sorted(perms)
+
+
+class CanImportMargData(BasePermission):
+    """
+    Settings -> Import from Marg: replaces an outlet's stock, ledgers and bills with Marg's export. Super admin only:
+    it is the most far-reaching action in the app (and the importer itself refuses an outlet that works in MediFlow).
+    """
+    message = 'Only a super admin can import data from Marg.'
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and getattr(request.user, 'role', None) == 'super_admin')
 
 
 class MethodPermissionMixin:

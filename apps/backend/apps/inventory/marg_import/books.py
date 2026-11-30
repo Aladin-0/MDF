@@ -234,9 +234,12 @@ def build_books(outlet, vouchers) -> Books:
 
 # ── write ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-def _staff(outlet):
+def _staff(outlet, fallback=None):
+    """Who the old bills are made by: the outlet's senior staff, else the person importing (a new outlet has no staff yet)."""
     order = {'super_admin': 0, 'admin': 1, 'manager': 2}
     staff = sorted(Staff.objects.filter(outlet=outlet, is_active=True), key=lambda s: (order.get(s.role, 9), s.name))
+    if not staff and fallback is not None:
+        return fallback
     if not staff:
         from .apply import ImportRefused
         raise ImportRefused('The outlet has no active staff to put on the old bills.')
@@ -314,12 +317,12 @@ def _split_tax(r):
     return half, r['gst'] - half, ZERO
 
 
-def write_books(books: Books, ledgers: Ledgers, history: History) -> dict:
+def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None) -> dict:
     from apps.accounts.models import DebitNote, DebitNoteItem
     from apps.billing.models import SaleInvoice, SaleItem, SalesReturn, SalesReturnItem
     from apps.purchases.models import Distributor, PurchaseInvoice, PurchaseItem
 
-    outlet, staff = books.outlet, _staff(books.outlet)
+    outlet, staff = books.outlet, _staff(books.outlet, made_by)
     customers_by_phone = {c.phone: c for c in Customer.objects.filter(outlet=outlet)}
     suppliers = {norm(d.name): d for d in Distributor.objects.filter(outlet=outlet)}
     noon = time(12, 0)

@@ -364,3 +364,47 @@ class StockAdjustmentAllocation(models.Model):
     class Meta:
         ordering = ['allocation_order']
 
+
+
+class MargImportRun(models.Model):
+    """
+    One import of an outlet's Marg export through Settings -> Import from Marg (apps/inventory/marg_import/run.py).
+
+    The uploaded files are kept (gzipped) so the import that is applied is exactly the one that was previewed. A run that
+    finished (`done`) is also the outlet's proof of what the importer wrote: anything created at the outlet after it means
+    the outlet works in MediFlow, and the importer refuses to replace its books from then on.
+    """
+    QUEUED, CHECKING, CHECKED, IMPORTING, DONE, FAILED = 'queued', 'checking', 'checked', 'importing', 'done', 'failed'
+    STATUS_CHOICES = [(QUEUED, 'Waiting'), (CHECKING, 'Checking'), (CHECKED, 'Checked'), (IMPORTING, 'Importing'), (DONE, 'Imported'), (FAILED, 'Failed')]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    outlet = models.ForeignKey('core.Outlet', on_delete=models.CASCADE, related_name='marg_imports')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=QUEUED)
+    error = models.TextField(blank=True, default='', help_text='Why the check or the import stopped, in plain words')
+
+    company = models.CharField(max_length=255, blank=True, default='', help_text="Marg's company name in the files")
+    stock_date = models.DateField(null=True, blank=True, help_text='The day of the stock report')
+    files_sha256 = models.CharField(max_length=64, blank=True, default='')
+    master_gz = models.BinaryField()
+    daybook_gz = models.BinaryField()
+    stock_gz = models.BinaryField()
+    answers_gz = models.BinaryField(null=True, blank=True, help_text="The shop's filled-in form, applied on every import")
+
+    preview = models.JSONField(default=dict, blank=True, help_text='What the check found: totals before / after, problems')
+    shop_form = models.BinaryField(null=True, blank=True)
+    accountant_form = models.BinaryField(null=True, blank=True)
+    report_xlsx = models.BinaryField(null=True, blank=True)
+
+    checked_at = models.DateTimeField(null=True, blank=True)
+    applied_at = models.DateTimeField(null=True, blank=True)
+    applied_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+
+    class Meta:
+        db_table = 'inventory_margimportrun'
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['outlet', '-created_at'], name='inv_margimport_outlet_idx')]
+
+    def __str__(self):
+        return f'Marg import {self.company} -> {self.outlet_id} ({self.status})'

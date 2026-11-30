@@ -330,3 +330,62 @@ def parse_daybook(xml_text: str) -> list:
 def read_daybook(path):
     with open(path, 'r', encoding='latin-1') as fh:
         return parse_daybook(fh.read())
+
+
+# ── uploads (Settings -> Import from Marg) ────────────────────────────────────────────────────────────────────────
+
+MAX_FILE_BYTES = 200 * 1024 * 1024     # after unzipping; Marg's daybook for a busy year is ~50 MB
+
+
+def unpack(data: bytes, label: str) -> bytes:
+    """
+    The bytes of one uploaded file. The browser gzips files before sending them (the web server takes at most 50 MB a
+    request; a daybook is ~50 MB and ~2 MB gzipped); a .zip with one file in it and a plain file are accepted too.
+    """
+    import gzip
+    import zipfile
+    if data[:2] == b'\x1f\x8b':
+        with gzip.GzipFile(fileobj=io.BytesIO(data)) as fh:
+            out = fh.read(MAX_FILE_BYTES + 1)
+    elif data[:4] == b'PK\x03\x04' and label != 'stock':      # an .xlsx is a zip too; the stock report must be the .xls
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            names = [n for n in z.namelist() if not n.endswith('/')]
+            if len(names) != 1:
+                raise MargFileError(f'The {label} zip must hold exactly one file.')
+            with z.open(names[0]) as fh:
+                out = fh.read(MAX_FILE_BYTES + 1)
+    else:
+        out = data
+    if len(out) > MAX_FILE_BYTES:
+        raise MargFileError(f'The {label} file is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB.')
+    return out
+
+
+_COMPANY = re.compile(r'<SVCURRENTCOMPANY>(.*?)</SVCURRENTCOMPANY>', re.S)
+
+
+def company_of(xml_text: str) -> str:
+    """Marg's company name as the export header says it, without the "(From 01-04-2026)" Marg adds to the master file."""
+    m = _COMPANY.search(xml_text[:20000])
+    name = (m.group(1) if m else '').replace('&amp;', '&').strip()
+    return re.sub(r'\s*\(FROM [^)]*\)\s*$', '', name, flags=re.I).strip()
+
+
+def company_key(name: str) -> str:
+    return re.sub(r'[^A-Z0-9]', '', (name or '').upper())
+
+
+def stock_from_bytes(data: bytes) -> StockSheet:
+    if data[:8] != b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1':
+        raise MargFileError('The stock report must be the .xls file Marg exports (Stock report -> Excel).')
+    import xlrd
+    try:
+        ws = xlrd.open_workbook(file_contents=data).sheet_by_index(0)
+    except Exception:
+        raise MargFileError('The stock report could not be opened. Please export it again from Marg as .xls.')
+    return parse_stock_rows(ws.row_values(i) for i in range(ws.nrows))
+
+
+def notes_from_vouchers(vouchers) -> list:
+    """The sale / purchase notes Phase 2 needs, taken from the parsed daybook (so the daybook is read once)."""
+    return [SaleNote(number=v.number, day=v.day, party=v.party, note=v.note, kind=v.kind) for v in vouchers if v.kind in ('Sales', 'Purchase')]

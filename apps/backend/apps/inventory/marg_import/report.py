@@ -370,3 +370,87 @@ def write_books_workbook(books, checked, dues, path) -> None:
         _table(wb, title, intro, ['Type', 'Number', 'Rupees', 'Detail'],
                [(f.voucher, f.number, f.amount, f.detail) for f in books.of(kind)], [16, 22, 14, 70], money=(3,), right=(3,))
     wb.save(path)
+
+
+# ── the accountant's form: bills whose lines do not add up in Marg ───────────────────────────────────────────────
+
+ACCOUNTANT_CHOICES = ['Freight / transport', 'Discount', 'Packing charge', 'Other charge', 'Mistake in Marg', 'Do not know']
+
+
+def accountant_rows(books) -> list:
+    """(date, Purchase/Sale, bill no., party, plain sentence, difference) for every bill booked to MARG DIFFERENCE, biggest first."""
+    from . import books as B
+    from .parties import norm
+
+    def rs(v):
+        return f'Rs {Decimal(v):,.2f}'.replace('.00', '')
+    rows = []
+    for e in books.entries:
+        extra = sum((a for n, a in e.lines if n == B.DIFF_LEDGER), Decimal('0'))
+        if not extra:
+            continue
+        v = e.v
+        total = sum((abs(a) for n, a in v.lines if norm(n) == norm(v.party)), Decimal('0'))
+        booked = [(n, abs(a)) for n, a in e.lines if norm(n) != norm(v.party) and n not in (B.DIFF_LEDGER, 'Round Off')]
+        gst = sum((a for n, a in booked if B.tax_kind(n)), Decimal('0'))
+        goods = sum((a for n, a in booked if not B.tax_kind(n)), Decimal('0'))
+        word = 'purchase' if v.kind == 'Purchase' else 'sale'
+        what = (f'Bill total is {rs(total)}, but the {word} value + GST is {rs(goods + gst)} ({word} value {rs(goods)} + GST {rs(gst)}). '
+                f'The bill total is {rs(abs(extra))} {"MORE" if total > goods + gst else "LESS"}.')
+        rows.append((v.day, 'Purchase' if v.kind == 'Purchase' else 'Sale', v.number, v.party, what, abs(extra)))
+    rows.sort(key=lambda r: -r[5])
+    return rows
+
+
+def write_accountant_form(books, outlet_name, path) -> None:
+    """One table, one bill per row, a drop-down answer per bill and an example row (for the shop's accountant)."""
+    from openpyxl.worksheet.datavalidation import DataValidation
+    rows = accountant_rows(books)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Please check'
+    ws['A1'] = f'{outlet_name}: {len(rows)} bills to check in Marg'
+    ws['A1'].font = Font(bold=True, size=15)
+    ws['A2'] = ('In these bills the total does not match the value + GST that Marg booked. Please open each bill in Marg, see what the difference is, '
+                'and pick the answer in the YELLOW box (tap the box to see the list). Write a note if you want. Then send this file back.')
+    ws['A2'].alignment = Alignment(wrap_text=True)
+    ws.merge_cells('A2:H2')
+    ws.row_dimensions[2].height = 34
+    heads = ['No.', 'Date', 'Purchase / Sale', 'Bill no.', 'Party', 'What is wrong', 'Difference', 'WHAT IS THE DIFFERENCE?', 'Note (optional)']
+    xl.header(ws, 4, heads, [6, 12, 12, 18, 30, 70, 14, 26, 30], right=(7,))
+    for col in (8, 9):
+        ws.cell(row=4, column=col).fill = PatternFill('solid', fgColor='B45309')
+    dv = DataValidation(type='list', formula1='"' + ','.join(ACCOUNTANT_CHOICES) + '"', allow_blank=True)
+    dv.prompt, dv.promptTitle = 'Tap the arrow and pick one', 'What is the difference?'
+    ws.add_data_validation(dv)
+    example = ('e.g.', None, 'Purchase', 'ABC/123', 'SOME SUPPLIER (example)',
+               'Bill total is Rs 1,050, but the purchase value + GST is Rs 1,000 (purchase value Rs 952.38 + GST Rs 47.62). The bill total is Rs 50 MORE.',
+               50, 'Freight / transport', 'transport charge on the bill')
+    for col, val in enumerate(example, start=1):
+        ws.cell(row=5, column=col, value=val).font = Font(italic=True, color='94A3B8')
+    box = Border(*(Side(style='thin', color='B45309'),) * 4)
+    wrap = Alignment(wrap_text=True, vertical='center')
+    for n, (day, kind, no, party, what, diff) in enumerate(rows, start=1):
+        r = 5 + n
+        for col, val in enumerate((n, day, kind, no, party, what, float(diff), None, None), start=1):
+            c = ws.cell(row=r, column=col, value=xl.safe(val) if isinstance(val, str) else val)
+            c.alignment = wrap
+            c.border = Border(bottom=Side(style='thin', color='E2E8F0'))
+        ws.cell(row=r, column=2).number_format = xl.DATE
+        ws.cell(row=r, column=7).number_format = xl.MONEY
+        ws.cell(row=r, column=8).fill, ws.cell(row=r, column=8).border = _FILL, box
+        ws.cell(row=r, column=9).fill = PatternFill('solid', fgColor='FFFBEB')
+        ws.row_dimensions[r].height = 44
+    if rows:
+        dv.add(f'H6:H{5 + len(rows)}')
+    last = 5 + len(rows) + 2
+    ws.cell(row=last, column=6, value='Total difference').font = Font(bold=True)
+    c = ws.cell(row=last, column=7, value=float(sum((r[5] for r in rows), Decimal('0'))))
+    c.number_format, c.font = xl.MONEY, Font(bold=True)
+    ws.freeze_panes = 'E5'
+    ws.sheet_view.showGridLines = False
+    ws.page_setup.orientation = 'landscape'
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_title_rows = '4:4'
+    wb.save(path)

@@ -2,14 +2,14 @@
 
 import {
     Building2, Receipt, Printer, ShoppingCart, Clock,
-    Bell, Palette, Database, IndianRupee, ClipboardList
+    Bell, Palette, Database, IndianRupee, ClipboardList, FileUp
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type SectionId =
     | 'outlet' | 'gst'
     | 'printer' | 'billing' | 'pricing' | 'purchasing' | 'attendance'
-    | 'notifications' | 'preferences' | 'data';
+    | 'notifications' | 'preferences' | 'data' | 'import';
 
 interface NavGroup {
     label: string;
@@ -40,6 +40,7 @@ const NAV_GROUPS: NavGroup[] = [
             { id: 'notifications', label: 'Notifications', icon: Bell },
             { id: 'preferences', label: 'Preferences', icon: Palette },
             { id: 'data', label: 'Data Management', icon: Database },
+            { id: 'import', label: 'Import from Marg', icon: FileUp },
         ],
     },
 ];
@@ -48,9 +49,11 @@ interface SettingsSidebarProps {
     active: SectionId;
     onChange: (id: SectionId) => void;
     hasUnsavedChanges: boolean;
+    /** Sections this user may not open (e.g. 'import' without `import_marg_data`): not shown. */
+    hidden?: readonly SectionId[];
 }
 
-export function SettingsSidebar({ active, onChange, hasUnsavedChanges }: SettingsSidebarProps) {
+export function SettingsSidebar({ active, onChange, hasUnsavedChanges, hidden = [] }: SettingsSidebarProps) {
     return (
         <div className="flex md:block w-full md:w-56 md:shrink-0 bg-slate-50 px-2 py-2 md:px-0 md:py-4 gap-1 overflow-x-auto md:overflow-visible no-scrollbar border-b md:border-b-0 md:sticky md:top-0 md:self-start">
             {NAV_GROUPS.map((group) => (
@@ -58,7 +61,7 @@ export function SettingsSidebar({ active, onChange, hasUnsavedChanges }: Setting
                     <p className="hidden md:block text-xs text-slate-400 uppercase tracking-wider px-4 py-2 mt-1 font-medium">
                         {group.label}
                     </p>
-                    {group.items.map((item) => {
+                    {group.items.filter((item) => !hidden.includes(item.id)).map((item) => {
                         const Icon = item.icon;
                         const isActive = active === item.id;
                         return (

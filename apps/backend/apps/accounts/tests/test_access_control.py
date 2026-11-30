@@ -478,6 +478,7 @@ class EffectivePermissionsMatchTheApi(TestCase):
         'send_purchase_orders': perms.CanSendPurchaseOrders,
         'cancel_purchase_orders': perms.CanCancelPurchaseOrders,
         'manage_po_settings': perms.IsAdminStaff,
+        'import_marg_data': perms.CanImportMargData,
     }
     FLAGS = ('can_create_purchases', 'can_edit_purchases', 'can_edit_sales', 'can_view_purchase_rates',
              'can_access_reports', 'can_view_audit_history', 'can_manage_partners', 'can_export_gst', 'can_edit_vouchers')
