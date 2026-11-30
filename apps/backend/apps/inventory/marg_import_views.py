@@ -507,6 +507,10 @@ class MargStockChoicesView(APIView):
             if data.get('clearRows'):       # "for all": the quick button wins over earlier single picks of those rows
                 kinds = {SU.DIFFERENT}
                 choices['rows'] = {k: v for k, v in choices['rows'].items() if by_key.get(k, {}).get('kind') not in kinds}
+        if 'bulkNeeds' in data:
+            if data['bulkNeeds'] not in SU.BULK_NEEDS:
+                return _bad('Unknown quick choice.', 'BAD_CHOICE')
+            SU.apply_bulk_needs(stored.get('rows') or [], choices, data['bulkNeeds'])
         rows_in = data.get('rows') or {}
         if not isinstance(rows_in, dict) or len(rows_in) > 5000:
             return _bad('Too many changes at once.', 'BAD_CHOICE')

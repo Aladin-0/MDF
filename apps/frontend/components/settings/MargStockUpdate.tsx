@@ -221,6 +221,27 @@ function Review({ outletId, outletName, run, onRun, onDone }: {
                     })}
                 </div>
                 <p className="text-sm text-muted-foreground">{TABS.find((t) => t.id === tab)?.hint}</p>
+                {tab === 'needs' && summary.needChoice > 0 && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-3 space-y-2">
+                        <p className="text-sm font-medium text-amber-950">
+                            Decide all {summary.needChoice} remaining at once
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                            <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => save({ bulkNeeds: 'keep' })}>
+                                Keep MediFlow&apos;s &amp; skip unclear
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => save({ bulkNeeds: 'same_marg' })}>
+                                Same batch, use Marg&apos;s
+                            </Button>
+                            <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => save({ bulkNeeds: 'add' })}>
+                                Different batch, add all
+                            </Button>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            Sets all undecided rows in this tab. Rows you already chose stay as you set them.
+                        </p>
+                    </div>
+                )}
                 <div className="relative">
                     <Search className="w-4 h-4 absolute left-2.5 top-2.5 text-muted-foreground" />
                     <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Find a product or batch" className="pl-8 h-9" />
@@ -250,6 +271,12 @@ function Review({ outletId, outletName, run, onRun, onDone }: {
                             ? <><b>{summary.changes}</b> batch(es) will change · stock value after: <b>{formatValue(summary.after.cost, true)}</b></>
                             : <span className="text-muted-foreground">Nothing will change yet: every batch keeps MediFlow&apos;s stock.</span>}
                 </p>
+                {summary.needChoice > 0 && (
+                    <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" disabled={saving}
+                        onClick={() => save({ bulkNeeds: 'keep' })}>
+                        Keep MediFlow&apos;s for these {summary.needChoice}
+                    </Button>
+                )}
                 <Button className="w-full sm:w-auto" disabled={!ready || saving} onClick={() => setConfirm(true)}>
                     Update stock <ArrowRight className="w-4 h-4 ml-2" />
                 </Button>

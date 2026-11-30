@@ -44,6 +44,7 @@ ALLOWED = {
     ONLY_MEDIFLOW: {KEEP, ZERO, OWN},
 }
 BULK = ('keep', 'marg', 'marg_if_zero')     # quick buttons for the "different" rows
+BULK_NEEDS = ('keep', 'same_marg', 'add')   # quick buttons for undecided "Needs your choice" rows
 ZERO_D = Decimal('0')
 MAX_UNITS = 10_000_000
 
@@ -187,6 +188,23 @@ def choice_of(row: dict, choices: dict) -> dict | None:
     if kind == LOOKALIKE:
         return None
     return {'use': KEEP}
+
+
+def apply_bulk_needs(rows: list, choices: dict, action: str) -> None:
+    """Set every undecided row ("Needs your choice") according to a quick button, leaving already-decided rows intact."""
+    picked = choices.setdefault('rows', {})
+    for r in rows:
+        if choice_of(r, choices) is not None:
+            continue
+        if r['kind'] == LOOKALIKE:
+            if action == 'same_marg' and r.get('margFits', True):
+                picked[r['key']] = {'use': SAME_MARG}
+            elif action == 'add' and not r.get('unclear'):
+                picked[r['key']] = {'use': ADD}
+            else:
+                picked[r['key']] = {'use': SAME_KEEP}
+        elif r['kind'] == NEW:
+            picked[r['key']] = {'use': SKIP}
 
 
 def target_units(row: dict, c: dict) -> int | None:

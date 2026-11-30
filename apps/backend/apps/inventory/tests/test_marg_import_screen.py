@@ -649,6 +649,19 @@ def test_a_batch_that_looks_the_same_must_be_chosen(shop):
 
 
 @pytest.mark.django_db
+def test_bulk_needs_decides_all_undecided_lookalikes_at_once(shop):
+    outlet, boss, client, _ = shop
+    kb, _ = working_outlet(outlet, boss)
+    Batch.objects.filter(id=kb.id).update(batch_no='X-L')
+    run = update(client, outlet).json()
+    assert run['preview']['stock']['needChoice'] == 1
+    assert stock_choose(client, run['id'], bulkNeeds='invalid').status_code == 400
+    st = stock_choose(client, run['id'], bulkNeeds='keep').json()['stock']
+    assert st['needChoice'] == 0
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+
+
+@pytest.mark.django_db
 def test_stock_sold_since_the_check_stops_the_update(shop):
     outlet, boss, client, _ = shop
     kb, _ = working_outlet(outlet, boss)

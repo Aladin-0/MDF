@@ -12,6 +12,7 @@ import { packsText } from '@/lib/stockLedger';
 export type RowKind = 'different' | 'new' | 'lookalike' | 'only_mediflow' | 'same';
 export type Use = 'keep' | 'marg' | 'own' | 'add' | 'skip' | 'zero' | 'same_keep' | 'same_marg';
 export type Bulk = 'keep' | 'marg' | 'marg_if_zero';
+export type BulkNeeds = 'keep' | 'same_marg' | 'add';
 
 export interface Pack { size: number; unit: string; type: string; loose: boolean }
 export interface RowChoice { use: Use; units?: number; mrp?: number }
@@ -113,7 +114,7 @@ export async function fetchStockRows(outletId: string, runId: string, tab: Tab, 
 
 /** Save choices (one row, several rows, or a quick button); the server answers the new totals. */
 export async function saveStockChoices(outletId: string, runId: string, body: {
-    bulk?: Bulk; clearRows?: boolean; rows?: Record<string, RowChoice | null>;
+    bulk?: Bulk; bulkNeeds?: BulkNeeds; clearRows?: boolean; rows?: Record<string, RowChoice | null>;
 }): Promise<{ stock: StockSummary; bulk: Bulk }> {
     const res = await fetch(`${API_URL}/inventory/marg-import/${runId}/stock-choices/?${q(outletId)}`, {
         method: 'POST', headers: { ...authOnly(), 'Content-Type': 'application/json' }, body: JSON.stringify(body),
