@@ -323,7 +323,10 @@ def apply_update(run, rows: list, choices: dict, books, user) -> dict:
             raise ImportRefused('The daybook does not match the check any more. Please compare again.')
         sub.entries.append(e)
         sub.counts[e.v.kind] += 1
-    taken = {'vouchers': {n.upper() for n in Voucher.objects.filter(outlet=outlet).values_list('voucher_no', flat=True)},
+    from apps.billing.models import SaleInvoice, SalesReturn
+    taken = {'sales': {n.upper() for n in SaleInvoice.objects.filter(outlet=outlet).values_list('invoice_no', flat=True)},
+             'returns': {n.upper() for n in SalesReturn.objects.filter(outlet=outlet).values_list('return_no', flat=True)},
+             'vouchers': {n.upper() for n in Voucher.objects.filter(outlet=outlet).values_list('voucher_no', flat=True)},
              'debit_notes': {n.upper() for n in DebitNote.objects.filter(outlet=outlet).values_list('debit_note_no', flat=True)}}
     advice = 'Run "Update customers & products" with the master file first, then compare the daybook again.'
     # a mobile written on a Marg bill that MediFlow does not know: if the bill is charged to a credit customer that still has

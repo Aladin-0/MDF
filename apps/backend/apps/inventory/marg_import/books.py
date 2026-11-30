@@ -337,10 +337,24 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None, 
     customers_by_phone = {c.phone: c for c in Customer.objects.filter(outlet=outlet).order_by(models_F('account_holder_id').asc(nulls_last=True), 'created_at')}
     suppliers = {norm(d.name): d for d in Distributor.objects.filter(outlet=outlet)}
     noon = time(12, 0)
+    used_sale_nos = set((taken or {}).get('sales') or ())
+    used_return_nos = set((taken or {}).get('returns') or ())
     used_voucher_nos = set((taken or {}).get('vouchers') or ())
     used_debit_notes = set((taken or {}).get('debit_notes') or ())
     out = defaultdict(list)
     journal = []         # (JournalEntry, [(ledger, dr, cr)])
+
+    def unique_no(raw: str, used: set, suffix: str, limit: int, kind: str) -> str:
+        no = raw[:limit]
+        if no.upper() in used:
+            base, n = f'{no[:limit - len(suffix) - 4]}-{suffix}', 1
+            no = base
+            while no.upper() in used:
+                n += 1
+                no = f'{base}{n}'
+            books.fixes.append(Fix('renumbered', kind, raw, ZERO, f'{raw} is used already; this one is {no}'))
+        used.add(no.upper())
+        return no
 
     def supplier_for(party):
         d = suppliers.get(norm(party))
@@ -381,8 +395,9 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None, 
                 customer = customers_by_phone.get(got[0])
             taxable = sum((cr - dr for l, dr, cr in jlines if l.group.nature == 'income' and l.name not in ('Round Off',) and not tax_kind(l.name)), ZERO)
             modes = [m for m, a in paid.items() if a]
+            inv_no = unique_no(v.number, used_sale_nos, 'M', 50, v.kind)
             inv = SaleInvoice(
-                outlet=outlet, invoice_no=v.number[:50], invoice_date=datetime.combine(day, noon), customer=customer, billed_by=staff,
+                outlet=outlet, invoice_no=inv_no, invoice_date=datetime.combine(day, noon), customer=customer, billed_by=staff,
                 sale_type='RETAIL', billing_basis='MRP', is_interstate=igst > 0, payment_mode=modes[0] if len(modes) == 1 else ('split' if modes else 'cash'),
                 subtotal=taxable, taxable_amount=taxable, cgst_amount=cgst, sgst_amount=sgst, igst_amount=igst,
                 round_off=grand - taxable - gst, grand_total=grand, cash_paid=paid['cash'], upi_paid=paid['upi'], card_paid=paid['card'] + paid['bank_transfer'],
@@ -408,7 +423,8 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None, 
             refund = [(l, cr) for l, dr, cr in jlines if cr and l.group.nature in ('asset', 'liability') and not tax_kind(l.name) and l.name not in ('Round Off', DIFF_LEDGER)]
             total = sum((a for _, a in refund), ZERO)
             mode = tender(refund[0][0]) if refund else 'cash'
-            ret = SalesReturn(outlet=outlet, return_no=v.number[:100], return_date=day, reason=f'Marg sale return {v.number}. {v.note}'.strip(),
+            ret_no = unique_no(v.number, used_return_nos, 'M', 100, v.kind)
+            ret = SalesReturn(outlet=outlet, return_no=ret_no, return_date=day, reason=f'Marg sale return {v.number}. {v.note}'.strip(),
                               total_amount=total, refund_mode={'cash': 'cash', 'upi': 'upi', 'card': 'upi', 'bank_transfer': 'upi'}.get(mode, 'credit_note'),
                               original_sale=None, manual_override=True, created_by=staff)
             out['returns'].append(ret)
@@ -449,15 +465,7 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None, 
 
         elif v.kind == 'Purchase Return':
             total = sum((dr for l, dr, cr in jlines if dr and norm(l.name) == norm(v.party)), ZERO)
-            dn_no = v.number[:50]
-            if dn_no.upper() in used_debit_notes:
-                base, n = f'{dn_no[:45]}-M', 1
-                dn_no = base
-                while dn_no.upper() in used_debit_notes:
-                    n += 1
-                    dn_no = f'{base}{n}'
-                books.fixes.append(Fix('renumbered', v.kind, v.number, ZERO, f'MediFlow already uses {v.number}; this one is {dn_no}'))
-            used_debit_notes.add(dn_no.upper())
+            dn_no = unique_no(v.number, used_debit_notes, 'M', 50, v.kind)
             note = DebitNote(outlet=outlet, debit_note_no=dn_no, date=day, distributor=supplier_for(v.party), reason=f'Marg purchase return {v.number}. {v.note}'.strip(),
                              subtotal=total - gst, gst_amount=gst, total_amount=total, status='adjusted', created_by=staff)
             out['debit_notes'].append(note)
@@ -468,15 +476,8 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None, 
             journal.append((JournalEntry(outlet=outlet, source_type='RETURN', source_id=note.id, date=day, narration=v.note or f'Purchase return {v.number}'), jlines))
 
         else:
-            no = v.number[:50] or f'MARG-{len(used_voucher_nos) + 1}'
-            if no.upper() in used_voucher_nos:
-                base, n = f'{no[:45]}-{v.kind[0]}', 1
-                no = base
-                while no.upper() in used_voucher_nos:
-                    n += 1
-                    no = f'{base}{n}'
-                books.fixes.append(Fix('renumbered', v.kind, v.number, ZERO, f'{v.number} is used already; this one is {no}'))
-            used_voucher_nos.add(no.upper())
+            raw_no = v.number or f'MARG-{len(used_voucher_nos) + 1}'
+            no = unique_no(raw_no, used_voucher_nos, v.kind[0], 50, v.kind)
             bank = any(l.group.name in ('Bank Accounts', 'Bank OD') for l, _, _ in jlines)
             vou = Voucher(outlet=outlet, voucher_type=VOUCHER_KINDS[v.kind], voucher_no=no, date=day, narration=v.note, status='posted',
                           total_amount=sum((dr for _, dr, _ in jlines), ZERO), payment_mode='bank' if bank else 'cash', created_by=staff)
