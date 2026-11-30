@@ -5502,9 +5502,9 @@
     "semantic_hash": ""
   },
   "PROJECT_MAP.md": {
-    "mtime": 1796049119.7322571,
-    "seen": 1796049140.346302,
-    "ast_hash": "4dfae757659e5acb84a9fe52fa1fb91d",
+    "mtime": 1796050840.1960967,
+    "seen": 1796050860.2801733,
+    "ast_hash": "a372ef9b77759e047a33534bd14bde70",
     "semantic_hash": ""
   },
   "apps/backend/apps/reports/tests/tests_purchase_reports_db.py": {
@@ -7902,9 +7902,9 @@
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/marg_import/books.py": {
-    "mtime": 1796042037.1428506,
-    "seen": 1796043004.724752,
-    "ast_hash": "e223d25e4902efce22d5c51d83b60b6e",
+    "mtime": 1796050082.7549326,
+    "seen": 1796050860.2785466,
+    "ast_hash": "f94d1b12bd76875ffd1360830053bc45",
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/tests/test_marg_import.py": {
@@ -8118,15 +8118,15 @@
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/marg_import/run.py": {
-    "mtime": 1796048982.5851223,
-    "seen": 1796049140.3449328,
-    "ast_hash": "70b7aa01045500a66711d2c6f8fe3eed",
+    "mtime": 1796049387.6176531,
+    "seen": 1796050860.2785625,
+    "ast_hash": "0427114c28a857845ab8aa69c44e1ed0",
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/marg_import_views.py": {
-    "mtime": 1796048993.9166126,
-    "seen": 1796049140.3449361,
-    "ast_hash": "2b1a13e104bd5a41a88bc00bc979cf43",
+    "mtime": 1796049387.6179175,
+    "seen": 1796050860.2785656,
+    "ast_hash": "31d2d22777e33f6eeefc179ae7624751",
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/migrations/0033_marg_import_run.py": {
@@ -8142,9 +8142,9 @@
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/tests/test_marg_import_screen.py": {
-    "mtime": 1796048993.9212546,
-    "seen": 1796049140.345009,
-    "ast_hash": "fc0993a5cac849aef3407a550ace61bc",
+    "mtime": 1796050048.0017972,
+    "seen": 1796050860.2786512,
+    "ast_hash": "316ff08db892aed9c01fd7fe32dc209c",
     "semantic_hash": ""
   },
   "apps/backend/apps/reports/tests/test_gst_end_to_end.py": {
@@ -8160,9 +8160,9 @@
     "semantic_hash": ""
   },
   "apps/frontend/components/settings/MargImportSection.tsx": {
-    "mtime": 1796048767.451792,
-    "seen": 1796049140.3458436,
-    "ast_hash": "0d7d9dd2cb26c1cb629fd9f958e2269d",
+    "mtime": 1796049708.9979868,
+    "seen": 1796050860.2796412,
+    "ast_hash": "3b69108d8889699c8928c1afa8c63751",
     "semantic_hash": ""
   },
   "apps/frontend/lib/__tests__/margImport.test.ts": {
@@ -8172,9 +8172,9 @@
     "semantic_hash": ""
   },
   "apps/frontend/lib/margImport.ts": {
-    "mtime": 1796048767.4515004,
-    "seen": 1796049140.346133,
-    "ast_hash": "ae908a63927ba7e3c48ae22a614f83ac",
+    "mtime": 1796049708.9976192,
+    "seen": 1796050860.2799764,
+    "ast_hash": "da063b7b8b477cf423ae6b10dff9d17a",
     "semantic_hash": ""
   },
   "scripts/consolidate_sai_ledgers.py": {
@@ -8259,6 +8259,30 @@
     "mtime": 1796048691.1441638,
     "seen": 1796049140.3461342,
     "ast_hash": "de09bfdcb5e476debeb497b2dba7184e",
+    "semantic_hash": ""
+  },
+  "apps/backend/apps/inventory/marg_import/books_update.py": {
+    "mtime": 1796050473.9377224,
+    "seen": 1796050860.27855,
+    "ast_hash": "d5b152e26269c6a7b7473b84a2525a18",
+    "semantic_hash": ""
+  },
+  "apps/frontend/components/settings/MargBooksUpdate.tsx": {
+    "mtime": 1796049693.706709,
+    "seen": 1796050860.2796378,
+    "ast_hash": "4497bcc299e34bdac3bd60497cc0c0d9",
+    "semantic_hash": ""
+  },
+  "apps/frontend/lib/__tests__/margBooksUpdate.test.ts": {
+    "mtime": 1796049709.001999,
+    "seen": 1796050860.2799017,
+    "ast_hash": "e135350f8980ad7bab14ea5faac560a1",
+    "semantic_hash": ""
+  },
+  "apps/frontend/lib/margBooksUpdate.ts": {
+    "mtime": 1796049634.3214076,
+    "seen": 1796050860.2799752,
+    "ast_hash": "b1c04b31c27a11bbc11e3196f3307504",
     "semantic_hash": ""
   },
   "package-lock.json": {

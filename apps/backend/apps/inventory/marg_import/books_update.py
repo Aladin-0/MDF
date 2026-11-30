@@ -6,7 +6,9 @@ Every daybook voucher gets one kind:
 
     same       MediFlow has it already (same number, same day)                         -> nothing to do
     lookalike  no such number, but a MediFlow document of the same kind, day, party,   -> default: SKIP (owner's decision,
-               amount (within Rs 1) and, for bills, the same medicines                     2026-11-30); the user may add it
+               amount (within Rs 1) and, for bills, the same medicines (by name: the      2026-11-30); the user may add it
+               amount stands for the quantities); a receipt / payment / journal / contra: any MediFlow journal entry of
+               that day with the same amount and the same ledgers (counter collections are not vouchers)
                (each MediFlow document answers for one Marg voucher only: a second purchase the same day is "new")
     new        nothing like it                                                         -> default: add it
 
@@ -67,24 +69,26 @@ def _mediflow_docs(outlet, start: date, end: date) -> dict:
     sales = SaleInvoice.objects.filter(outlet=outlet, invoice_date__date__range=(start, end))
     if hasattr(SaleInvoice, 'is_cancelled'):
         sales = sales.exclude(is_cancelled=True)
-    items = defaultdict(set)
+    items, shown = defaultdict(set), defaultdict(set)
     for inv_id, name in SaleItem.objects.filter(invoice__in=sales).values_list('invoice_id', 'product_name'):
         items[inv_id].add(name_key(name))
+        shown[inv_id].add(name or '')
     for s in sales.values('id', 'invoice_no', 'invoice_date', 'grand_total', 'customer__name', 'customer__phone', 'walk_in_name'):
         docs['sale'].append({'id': str(s['id']), 'number': s['invoice_no'] or '', 'day': s['invoice_date'].date(),
                              'time': s['invoice_date'].strftime('%H:%M'), 'amount': s['grand_total'] or ZERO,
                              'party': s['customer__name'] or s['walk_in_name'] or '', 'phone': s['customer__phone'] or '',
-                             'items': items.get(s['id'], set())})
+                             'items': items.get(s['id'], set()), 'names': shown.get(s['id'], set())})
     for r in SalesReturn.objects.filter(outlet=outlet, return_date__range=(start, end)).values('id', 'return_no', 'return_date', 'total_amount'):
         docs['sale_return'].append({'id': str(r['id']), 'number': r['return_no'] or '', 'day': r['return_date'], 'amount': r['total_amount'] or ZERO,
                                     'party': '', 'items': set()})
     buys = PurchaseInvoice.objects.filter(outlet=outlet, invoice_date__range=(start, end)).exclude(status='SAVED')
-    bitems = defaultdict(set)
+    bitems, bshown = defaultdict(set), defaultdict(set)
     for inv_id, name in PurchaseItem.objects.filter(invoice__in=buys).values_list('invoice_id', 'master_product__name'):
         bitems[inv_id].add(name_key(name or ''))
+        bshown[inv_id].add(name or '')
     for p in buys.values('id', 'invoice_no', 'invoice_date', 'grand_total', 'distributor__name'):
         docs['purchase'].append({'id': str(p['id']), 'number': p['invoice_no'] or '', 'day': p['invoice_date'], 'amount': p['grand_total'] or ZERO,
-                                 'party': p['distributor__name'] or '', 'items': bitems.get(p['id'], set())})
+                                 'party': p['distributor__name'] or '', 'items': bitems.get(p['id'], set()), 'names': bshown.get(p['id'], set())})
     for d in DebitNote.objects.filter(outlet=outlet, date__range=(start, end)).values('id', 'debit_note_no', 'date', 'total_amount', 'distributor__name'):
         docs['purchase_return'].append({'id': str(d['id']), 'number': d['debit_note_no'] or '', 'day': d['date'], 'amount': d['total_amount'] or ZERO,
                                         'party': d['distributor__name'] or '', 'items': set()})
@@ -97,7 +101,42 @@ def _mediflow_docs(outlet, start: date, end: date) -> dict:
     return docs
 
 
-def _same_party(typ, v, doc) -> bool:
+def known_ledgers(outlet) -> dict:
+    """The "same one" answers of the last customers & products update: Marg ledger name (norm) -> MediFlow ledger id."""
+    from apps.accounts.models import Ledger
+    from apps.inventory.models import MargImportRun
+    from .parties import norm
+    known = (MargImportRun.objects.filter(outlet=outlet, mode='update_master', status='done').order_by('-applied_at')
+             .values_list('choices', flat=True).first() or {}).get('known') or {}
+    ids = {str(i) for i in Ledger.objects.filter(outlet=outlet, id__in=[v for v in known.values() if v]).values_list('id', flat=True)}
+    out = {}
+    for key, mid in known.items():
+        if key.startswith('L|') and str(mid) in ids:
+            out[key[2:]] = mid
+    return out
+
+
+def _money_entries(outlet, start: date, end: date) -> dict:
+    """Every MediFlow journal entry of these days that is not a bill (receipts and payments made at the counter are
+    "CREDIT_PAYMENT" entries, not vouchers): day -> [{id, amount, ledgers, number}]."""
+    from apps.accounts.models import JournalEntry, JournalLine, Voucher
+    entries = JournalEntry.objects.filter(outlet=outlet, date__range=(start, end)).exclude(source_type__in=('SALE', 'PURCHASE', 'RETURN'))
+    lines = defaultdict(lambda: [ZERO, set()])
+    for je_id, lid, dr, cr in JournalLine.objects.filter(journal_entry__in=entries).values_list('journal_entry_id', 'ledger_id', 'debit_amount', 'credit_amount'):
+        if dr or cr:
+            lines[je_id][0] += dr or ZERO
+            lines[je_id][1].add(lid)
+    numbers = dict(Voucher.objects.filter(outlet=outlet, date__range=(start, end)).values_list('id', 'voucher_no'))
+    out = defaultdict(list)
+    for je_id, day, src, src_id, narration in entries.values_list('id', 'date', 'source_type', 'source_id', 'narration'):
+        amount, ledgers = lines.get(je_id, (ZERO, set()))
+        out[day].append({'id': f'je:{je_id}', 'voucherId': str(src_id) if src == 'VOUCHER' else '', 'day': day, 'amount': amount,
+                         'ledgers': frozenset(ledgers), 'number': numbers.get(src_id, '') or (narration or src or '')[:40],
+                         'party': (narration or '')[:60], 'items': set()})
+    return out
+
+
+def _same_party(typ, v, doc, aliases=None) -> bool:
     if typ == 'sale':
         got = note_party(v.note)
         if got:                                   # Marg wrote the mobile on the bill
@@ -106,17 +145,31 @@ def _same_party(typ, v, doc) -> bool:
             return not doc['party'] or not doc['phone']
         return bare(v.party) == bare(doc['party'])
     if typ in ('purchase', 'purchase_return'):
-        return bare(v.party) == bare(doc['party']) or (name_key(v.party) == 'CASH' and 'CASH' in name_key(doc['party']))
+        party = (aliases or {}).get(bare(v.party)) or v.party       # a "same one" answer names MediFlow's supplier
+        return bare(party) == bare(doc['party']) or (name_key(v.party) == 'CASH' and 'CASH' in name_key(doc['party']))
     return True       # money entries and sale returns: kind, day and amount
+
+
+MONEY = ('receipt', 'payment', 'journal', 'contra')
 
 
 def compare(outlet, books) -> list:
     """The rows of the update screen, one per daybook voucher. Reads only."""
+    from apps.accounts.models import Ledger
     entries = books.entries
     if not entries:
         return []
     start, end = min(e.v.day for e in entries), max(e.v.day for e in entries)
     docs = _mediflow_docs(outlet, start, end)
+    money = _money_entries(outlet, start, end)
+    aliases = known_ledgers(outlet)
+    ledgers = B.Ledgers(outlet, aliases)
+    alias_names = {bare(name): l.name for name, l in ((n, ledgers.by_norm.get(n)) for n in aliases) if l is not None}
+    for l in Ledger.objects.filter(outlet=outlet, id__in=list(aliases.values())).select_related('linked_distributor'):
+        if l.linked_distributor_id:
+            for name, lid in aliases.items():
+                if lid == l.id or str(lid) == str(l.id):
+                    alias_names[bare(name)] = l.linked_distributor.name
     by_number = defaultdict(list)
     by_day = defaultdict(list)
     for typ, ds in docs.items():
@@ -145,12 +198,25 @@ def compare(outlet, books) -> list:
                      and d['number'].strip().upper() == v.number.strip().upper()), None)
         if same is not None:
             used.add(same['id'])
+            if typ in MONEY:
+                used.update(d['id'] for d in money.get(v.day, []) if d['voucherId'] == same['id'])
             row['kind'], row['mediflow'] = SAME, _show(same)
             rows.append(row)
             continue
         marg_items = {name_key(n) for n in items}
-        like = next((d for d in by_day.get((typ, v.day), []) if d['id'] not in used and abs(d['amount'] - amount) <= CLOSE
-                     and _same_party(typ, v, d) and (not marg_items or not d['items'] or d['items'] == marg_items)), None)
+        if typ in MONEY:
+            ids = set()
+            for n, _ in e.lines:
+                l = ledgers.by_norm.get(B.norm(n)) or ledgers.builtin.get(B.app_key(n))
+                if l is None:
+                    ids = None
+                    break
+                ids.add(l.id)
+            like = None if ids is None else next(
+                (d for d in money.get(v.day, []) if d['id'] not in used and abs(d['amount'] - amount) <= CLOSE and d['ledgers'] == frozenset(ids)), None)
+        else:
+            like = next((d for d in by_day.get((typ, v.day), []) if d['id'] not in used and abs(d['amount'] - amount) <= CLOSE
+                         and _same_party(typ, v, d, alias_names) and (not marg_items or not d['items'] or d['items'] == marg_items)), None)
         if like is not None:
             used.add(like['id'])
             row['kind'], row['mediflow'] = LOOKALIKE, _show(like)
@@ -162,7 +228,7 @@ def compare(outlet, books) -> list:
 
 def _show(d) -> dict:
     return {'id': d['id'], 'number': d['number'], 'date': d['day'].isoformat(), 'time': d.get('time', ''), 'party': d['party'],
-            'amount': float(d['amount']), 'items': sorted(d['items'])[:8], 'itemCount': len(d['items'])}
+            'amount': float(d['amount']), 'items': sorted(d.get('names') or d['items'])[:8], 'itemCount': len(d['items'])}
 
 
 # ── choices ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -234,31 +300,42 @@ def apply_update(run, rows: list, choices: dict, books, user) -> dict:
     taken = {'vouchers': {n.upper() for n in Voucher.objects.filter(outlet=outlet).values_list('voucher_no', flat=True)},
              'debit_notes': {n.upper() for n in DebitNote.objects.filter(outlet=outlet).values_list('debit_note_no', flat=True)}}
     advice = 'Run "Update customers & products" with the master file first, then compare the daybook again.'
-    # a mobile written on a Marg bill that MediFlow does not know becomes a customer (as a full import does), so the bill
-    # lands in that person's history instead of only carrying a name
+    # a mobile written on a Marg bill that MediFlow does not know: if the bill is charged to a credit customer that still has
+    # the temporary number a master update gave it, that IS the person's mobile (as a full import does); otherwise the
+    # mobile becomes a new customer, so the bill lands in that person's history instead of only carrying a name
     known = set(Customer.objects.filter(outlet=outlet).values_list('phone', flat=True))
-    people = {}
+    lookup = B.Ledgers(outlet, known_ledgers(outlet))
+    people, phoned = {}, 0
     for e in sub.entries:
         got = note_party(e.v.note) if e.v.kind == 'Sales' else None
-        if got and got[0] not in known:
-            people.setdefault(got[0], got[1])
+        if not got or got[0] in known:
+            continue
+        l = lookup.by_norm.get(B.norm(e.v.party))
+        holder = l.linked_customer if l is not None else None
+        if holder is not None and (holder.phone or '').startswith('TMP-'):
+            holder.phone = got[0]
+            holder.save(update_fields=['phone'])
+            known.add(got[0])
+            phoned += 1
+            continue
+        people.setdefault(got[0], got[1])
     for mobile, who in sorted(people.items()):
         Customer.objects.create(outlet=outlet, name=(who or f'Customer {mobile}')[:255], phone=mobile, customer_type='RETAIL', state_code='27')
-    old_purchases = set(PurchaseInvoice.objects.filter(outlet=outlet).values_list('id', flat=True))
-    old_sales = set(SaleInvoice.objects.filter(outlet=outlet).values_list('id', flat=True))
-    written = B.write_books(sub, B.Ledgers(outlet), B.History(outlet, books), made_by=user, taken=taken,
+    written = B.write_books(sub, B.Ledgers(outlet, known_ledgers(outlet)), B.History(outlet, books), made_by=user, taken=taken,
                             missing_words={'ledgers': advice, 'items': advice})
 
     # each ledger the new lines touch, once, the way MediFlow posts its own bills
     new_entries = written['journal_ids']
     moves = JournalLine.objects.filter(journal_entry_id__in=new_entries).values('ledger_id').annotate(dr=Sum('debit_amount'), cr=Sum('credit_amount'))
-    touched = []
+    touched, delta = [], {}
     for m in moves:
-        LedgerService.update_balance(m['ledger_id'], m['dr'] or ZERO, m['cr'] or ZERO)
+        before = Ledger.objects.only('current_balance').get(id=m['ledger_id']).current_balance
+        after = LedgerService.update_balance(m['ledger_id'], m['dr'] or ZERO, m['cr'] or ZERO).current_balance
         touched.append(m['ledger_id'])
+        delta[m['ledger_id']] = after - before
 
     # the customers these bills touch: visits and purchases grow by the new bills; what they owe follows their ledger
-    new_sales = SaleInvoice.objects.filter(outlet=outlet, customer__isnull=False).exclude(id__in=old_sales)
+    new_sales = SaleInvoice.objects.filter(id__in=written['sale_ids'], customer__isnull=False)
     grow = {r['customer_id']: r for r in new_sales.values('customer_id').annotate(n=Count('id'), t=Sum('grand_total'))}
     debtor = {l.linked_customer_id: l for l in Ledger.objects.filter(id__in=touched, linked_customer__isnull=False, group__name='Sundry Debtors')}
     for c in Customer.objects.filter(id__in=set(grow) | set(debtor)):
@@ -266,15 +343,15 @@ def apply_update(run, rows: list, choices: dict, books, user) -> dict:
         if g:
             c.total_visits = (c.total_visits or 0) + (g['n'] or 0)
             c.total_purchases = (c.total_purchases or ZERO) + (g['t'] or ZERO)
-        if c.id in debtor:
-            c.outstanding = max(debtor[c.id].current_balance, ZERO)
+        if c.id in debtor:          # moved by what the new bills add to their ledger only: dues they did not touch stay
+            c.outstanding = max((c.outstanding or ZERO) + delta.get(debtor[c.id].id, ZERO), ZERO)
         c.save(update_fields=['total_visits', 'total_purchases', 'outstanding'])
 
     # the unpaid part of each supplier's NEW bills: what its ledger says is owed beyond what its other bills already carry
-    new_buys = list(PurchaseInvoice.objects.filter(outlet=outlet).exclude(id__in=old_purchases).order_by('-invoice_date', '-invoice_no'))
+    new_buys = list(PurchaseInvoice.objects.filter(id__in=written['purchase_ids']).order_by('-invoice_date', '-invoice_no'))
     for dist in {p.distributor_id for p in new_buys}:
         ledger = Ledger.objects.filter(outlet=outlet, linked_distributor_id=dist).first()
-        carried = (PurchaseInvoice.objects.filter(outlet=outlet, distributor_id=dist, id__in=old_purchases)
+        carried = (PurchaseInvoice.objects.filter(outlet=outlet, distributor_id=dist).exclude(id__in=written['purchase_ids'])
                    .aggregate(v=Sum('outstanding'))['v'] or ZERO)
         left = max((ledger.current_balance if ledger else ZERO) - carried, ZERO)
         for p in (b for b in new_buys if b.distributor_id == dist):
@@ -285,4 +362,4 @@ def apply_update(run, rows: list, choices: dict, books, user) -> dict:
 
     made = Counter(e.v.kind for e in sub.entries)
     return {'added': {TYPE_OF[k]: n for k, n in made.items()}, 'renumbered': [f.detail for f in sub.of('renumbered')],
-            'ledgersTouched': len(touched), 'customersCreated': len(people)}
+            'ledgersTouched': len(touched), 'customersCreated': len(people), 'mobilesFilled': phoned}

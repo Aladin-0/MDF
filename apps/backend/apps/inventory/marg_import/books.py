@@ -151,9 +151,14 @@ def journal_lines(v, fixes: list) -> Entry:
 class Ledgers:
     """Find the ledger Phase 2 made for a Marg ledger name (merged ones under MediFlow's own name)."""
 
-    def __init__(self, outlet):
+    def __init__(self, outlet, aliases: dict | None = None):
+        """`aliases`: Marg ledger name (norm) -> MediFlow ledger id, the "same one" answers of an update."""
         self.outlet = outlet
-        self.by_norm = {norm(l.name): l for l in Ledger.objects.filter(outlet=outlet).select_related('group', 'linked_customer', 'linked_distributor')}
+        everyone = {str(l.id): l for l in Ledger.objects.filter(outlet=outlet).select_related('group', 'linked_customer', 'linked_distributor')}
+        self.by_norm = {norm(l.name): l for l in everyone.values()}
+        for name, lid in (aliases or {}).items():
+            if name not in self.by_norm and everyone.get(str(lid)) is not None:
+                self.by_norm[name] = everyone[str(lid)]
         self.builtin = {app_key(l.name): l for l in builtin_ledgers(outlet).select_related('group')}
         self.missing = Counter()
 
@@ -328,7 +333,8 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None, 
     from apps.purchases.models import Distributor, PurchaseInvoice, PurchaseItem
 
     outlet, staff = books.outlet, _staff(books.outlet, made_by)
-    customers_by_phone = {c.phone: c for c in Customer.objects.filter(outlet=outlet)}
+    # a mobile a family shares: the bill goes to the account owner (docs/FAMILY_ACCOUNTS.md), so owners are put in last
+    customers_by_phone = {c.phone: c for c in Customer.objects.filter(outlet=outlet).order_by(models_F('account_holder_id').asc(nulls_last=True), 'created_at')}
     suppliers = {norm(d.name): d for d in Distributor.objects.filter(outlet=outlet)}
     noon = time(12, 0)
     used_voucher_nos = set((taken or {}).get('vouchers') or ())
@@ -494,7 +500,8 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None, 
         model.objects.bulk_create(out[key], batch_size=1000)
     JournalEntry.objects.bulk_create([je for je, _ in journal], batch_size=1000)
     JournalLine.objects.bulk_create([JournalLine(journal_entry=je, ledger=l, debit_amount=dr, credit_amount=cr) for je, ls in journal for l, dr, cr in ls], batch_size=2000)
-    return {k: len(v) for k, v in out.items()} | {'journal_entries': len(journal), 'journal_ids': [je.id for je, _ in journal]}
+    return {k: len(v) for k, v in out.items()} | {'journal_entries': len(journal), 'journal_ids': [je.id for je, _ in journal],
+                                                   'sale_ids': [i.id for i in out['sales']], 'purchase_ids': [p.id for p in out['purchases']]}
 
 
 def settle(outlet) -> dict:

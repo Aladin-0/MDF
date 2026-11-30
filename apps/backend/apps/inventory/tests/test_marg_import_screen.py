@@ -931,3 +931,74 @@ def test_bills_update_takes_only_the_daybook(shop):
     outlet, boss, client, _ = shop
     r = client.post(f'/api/v1/inventory/marg-import/?outletId={outlet.id}', {'kind': 'update_books'}, format='multipart')
     assert r.status_code == 400 and 'daybook' in r.json()['error']['message']
+
+
+def receipt(no, day, party, amount):
+    return f"""<TALLYMESSAGE><VOUCHER VCHTYPE="Receipt" ACTION="Alter"><DATE>{day}</DATE><NARRATION>received</NARRATION><VOUCHERNUMBER>{no}</VOUCHERNUMBER>
+<PARTYLEDGERNAME>{party}</PARTYLEDGERNAME>
+<LEDGERENTRIES.LIST><LEDGERNAME>CASH</LEDGERNAME><AMOUNT>-{amount}</AMOUNT></LEDGERENTRIES.LIST>
+<LEDGERENTRIES.LIST><LEDGERNAME>{party}</LEDGERNAME><AMOUNT>{amount}</AMOUNT></LEDGERENTRIES.LIST></VOUCHER></TALLYMESSAGE>"""
+
+
+@pytest.mark.django_db
+def test_after_adding_the_same_daybook_has_nothing_left_to_add(shop):
+    outlet, boss, client, _ = shop
+    assert apply(client, upload(client, outlet).json()['id'], outlet).json()['status'] == 'done'
+    counter_bill_like_r3(outlet, boss)
+    day = daybook_of(bill('R1', '20260601', '9876500041'), bill('R2', '20260601', '9876500043'), bill('R3', '20260602', '9876500041'),
+                     receipt('RC1', '20260603', 'DR SHAH', '200.00'))
+    run = books_update(client, outlet, day).json()
+    assert run['preview']['books']['changes'] == 2                       # R2 and the receipt
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    shah = Ledger.objects.get(outlet=outlet, name='DR SHAH')
+    again = books_update(client, outlet, day).json()['preview']['books']
+    assert again['changes'] == 0 and again['counts']['new'] == 0
+    shah.refresh_from_db()
+    assert shah.current_balance == D('300')                              # 500 opening - 200 received, once
+
+
+@pytest.mark.django_db
+def test_a_payment_collected_at_the_counter_is_found_for_a_marg_receipt(shop):
+    outlet, boss, client, _ = shop
+    import uuid
+    from datetime import date as d
+    from apps.accounts.models import JournalEntry, JournalLine
+    assert apply(client, upload(client, outlet).json()['id'], outlet).json()['status'] == 'done'
+    je = JournalEntry.objects.create(outlet=outlet, source_type='CREDIT_PAYMENT', source_id=uuid.uuid4(), date=d(2026, 6, 3), narration='Collected')
+    JournalLine.objects.create(journal_entry=je, ledger=Ledger.objects.get(outlet=outlet, name='Cash'), debit_amount=D('200'), credit_amount=0)
+    JournalLine.objects.create(journal_entry=je, ledger=Ledger.objects.get(outlet=outlet, name='DR SHAH'), debit_amount=0, credit_amount=D('200'))
+    run = books_update(client, outlet, daybook_of(receipt('RC1', '20260603', 'DR SHAH', '200.00'))).json()
+    b = run['preview']['books']
+    assert b['counts']['lookalike'] == 1 and b['changes'] == 0           # not paid twice
+
+
+@pytest.mark.django_db
+def test_a_same_one_answer_lets_the_bills_find_mediflows_customer(shop):
+    outlet, boss, client, _ = shop
+    from apps.accounts.models import LedgerGroup
+    working_outlet(outlet, boss)
+    c = Customer.objects.create(outlet=outlet, name='Dr Shah', phone='9876500050')
+    mine = Ledger.objects.create(outlet=outlet, name='Dr Shah (9876500050)', group=LedgerGroup.objects.get(outlet=outlet, name='Sundry Debtors'), linked_customer=c)
+    run = master_update(client, outlet).json()
+    like = mrows(client, run['id'], 'needs')[0]
+    client.post(f'/api/v1/inventory/marg-import/{run["id"]}/stock-choices/', {'rows': {like['key']: {'use': 'same'}}}, format='json')
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    b = Batch.objects.get(outlet=outlet, product__name='KNEE CAP L', batch_no='XL')
+    run = books_update(client, outlet, daybook_of(bill('R8', '20260606', '9876500050', party='DR SHAH'))).json()
+    res = apply(client, run['id'], outlet).json()
+    assert res['status'] == 'done', res['error']
+    mine.refresh_from_db()
+    assert mine.current_balance == D('1050')                             # the credit bill landed on MediFlow's own ledger
+    assert SaleInvoice.objects.get(outlet=outlet, invoice_no='R8').customer == c
+    assert b.qty_strips == Batch.objects.get(id=b.id).qty_strips         # stock untouched by old bills
+
+
+@pytest.mark.django_db
+def test_a_family_mobile_bill_goes_to_the_account_owner(shop):
+    outlet, boss, client, _ = shop
+    assert apply(client, upload(client, outlet).json()['id'], outlet).json()['status'] == 'done'
+    owner = Customer.objects.get(outlet=outlet, phone='9876500041')
+    Customer.objects.create(outlet=outlet, name='RAVI KUMAR WIFE', phone='9876500041', account_holder=owner, relationship='Wife')
+    run = books_update(client, outlet, daybook_of(bill('R9', '20260607', '9876500041'))).json()
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    assert SaleInvoice.objects.get(outlet=outlet, invoice_no='R9').customer == owner
