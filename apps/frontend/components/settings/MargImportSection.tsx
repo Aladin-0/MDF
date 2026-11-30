@@ -200,8 +200,8 @@ export function MargImportSection() {
                                 {run ? 'Check new files' : 'Step 1: choose the Marg files'}
                             </h3>
                             <p className="text-xs text-muted-foreground">
-                                All three files load everything. Only the stock report replaces only the stock. The daybook (with the master file, or
-                                the last import&apos;s) replaces customers, ledgers and bills.
+                                All three files load everything. The stock report (with the master file for Marg&apos;s pack sizes) replaces only the
+                                stock. The daybook (with the master file, or the last import&apos;s) replaces customers, ledgers and bills.
                                 {state.kept?.master && <> Kept from the last import: master file ({formatDay(state.kept.master.date)})
                                     {state.kept.stock && <>, stock report ({formatDay(state.kept.stock.date)})</>}.</>}
                             </p>

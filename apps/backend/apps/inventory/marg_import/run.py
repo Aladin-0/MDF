@@ -180,6 +180,25 @@ def company_check(outlet, found: dict) -> str:
     return company
 
 
+def stock_sha(stock_bytes) -> str:
+    return hashlib.sha256(stock_bytes).hexdigest() if stock_bytes else ''
+
+
+def carry_choices(previous: dict, new_stock_sha: str) -> dict:
+    """
+    The choices / corrections of the outlet's last run, for its next one. A loose-piece count or a shelf count answers one
+    day's stock report: when the stock report is a different one, those answers (typed or from the shop's form) are
+    dropped; MRP, cost, HSN and GST are facts about the item and stay.
+    """
+    c = dict(previous or {})
+    if new_stock_sha and c.get('qtyFor') != new_stock_sha:
+        kept = ({k: v for k, v in e.items() if k not in ('loose', 'stock')} for e in (c.get('edits') or []))
+        c['edits'] = [e for e in kept if set(e) - {'kind', 'product', 'batch'}]      # an edit left with no value goes
+        c['formQty'] = False         # the shop form's LOOSE / COUNT answers were for another stock report
+        c['qtyFor'] = new_stock_sha
+    return c
+
+
 def apply_edits(answers, edits) -> object:
     """The user's corrections typed on the screen, on top of the shop's form (the screen wins)."""
     for e in edits or []:
@@ -214,6 +233,9 @@ def read_inputs(run) -> Inputs:
     vouchers = files.parse_daybook(daybook) if daybook else []
     del daybook
     answers = report.read_answers(io.BytesIO(ungz(run.answers_gz))) if run.answers_gz else P.Answers()
+    if (run.choices or {}).get('formQty') is False:     # the form answered another stock report's quantities
+        answers.loose.clear()
+        answers.stock.clear()
     answers = apply_edits(answers, (run.choices or {}).get('edits'))
     return Inputs(company, items, groups, ledgers, vouchers, files.notes_from_vouchers(vouchers), sheet, answers,
                   P.Choices.from_json(run.choices))
@@ -262,6 +284,8 @@ def outlet_snapshot(outlet, user, start: date, end: date) -> dict:
         'productsInStock': len(products),
         'batches': Batch.objects.filter(outlet=outlet, is_active=True).count(),
         'batchesWithSupplier': Batch.objects.filter(outlet=outlet, is_active=True, supplier__isnull=False).count(),
+        # the cost old bills' lines carry (their MARG-HISTORY batches): what the Gross Profit report reads
+        'historyCost': _f(Batch.objects.filter(outlet=outlet, batch_no=B.HISTORY_BATCH).aggregate(v=Sum('purchase_rate'))['v']),
         'stockPacks': _f(round(packs, 2)),
         'stockValueLanding': _f(round(landing, 2)), 'stockValuePurchase': _f(round(purchase, 2)), 'stockValueMrp': _f(round(mrp, 2)),
         'openingStock': _f(StockLedger.objects.filter(outlet=outlet, txn_type='OPENING').aggregate(v=Sum('value_in'))['v']),
@@ -541,7 +565,7 @@ def run_job(run_id, apply: bool, user_id) -> None:
             m = result['preview']['marg']
             recorder.safe_record('data.imported', actor=user, outlet=run.outlet, entity_type='MargImportRun', entity_id=str(run.id),
                                  entity_label=f'Marg import {result["company"]}',
-                                 ctx={'what': f'Marg data of {run.outlet.name} ({MODE_WORDS[run.mode].split(" (")[0].lower()})', 'count': m.get('saleBills', 0)},
+                                 ctx={'what': f'Marg data of {run.outlet.name} ({MODE_WORDS[run.mode].split(" (")[0].lower()})', 'count': m.get('batches', 0) if run.mode == STOCK else m.get('saleBills', 0)},
                                  metadata={'company': result['company'], 'mode': run.mode, 'reused': run.reused or {},
                                            'stock_date': result['stock_date'].isoformat() if result['stock_date'] else None, 'batches': m.get('batches'),
                                            'sale_bills': m.get('saleBills'), 'purchases': m.get('purchases'), 'vouchers': m.get('vouchers')},

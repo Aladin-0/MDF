@@ -75,10 +75,11 @@ describe('import_marg_data permission', () => {
 describe('which files may come alone (mirror of the server rule)', () => {
     const kept = { master: { id: 'm', date: '2026-11-30' }, stock: { id: 's', date: '2026-11-30' } };
     const plan = (k: FileKind[], kept?: Parameters<typeof uploadPlan>[1]) => uploadPlan(k, kept);
-    it('takes the stock report alone, a daybook with the last master, and refuses a master alone', () => {
+    it('takes the stock report (with or without a master), a daybook with the last master, and refuses a master alone', () => {
         expect(plan(['stock'], {}).mode).toBe('stock');
         expect(plan(['master', 'daybook', 'stock'], {}).mode).toBe('full');
         expect(plan(['master'], kept).ok).toBe(false);
+        expect(plan(['master', 'stock'], {}).mode).toBe('stock');
         expect(plan(['daybook'], {}).ok).toBe(false);
         expect(plan(['daybook'], kept)).toMatchObject({ ok: true, mode: 'books' });
         expect(plan(['daybook'], { master: kept.master }).ok).toBe(false);      // no stock loaded yet

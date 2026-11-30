@@ -14,11 +14,11 @@ these views only take the files, start the job and report on it.
   GET  /inventory/marg-import/<id>/files/<kind>/    kind = shop | accountant | report (Excel)
 
 Which files may come alone:
-  stock only                -> only the stock is replaced (master items from the last import, when there is one)
+  stock (+ master)          -> only the stock is replaced (the master's items: this upload's, else the last import's)
   daybook (+ master)        -> customers, suppliers, ledgers and bills; the stock stays. Needs a master: this upload's or the
                                last import's; and needs stock loaded from Marg before (the bills' items must exist)
   all three / daybook+stock -> everything
-  master without daybook    -> refused: the master's ledgers go with the bills that use them
+  master alone              -> refused: it changes nothing by itself
 """
 import logging
 from datetime import timedelta
@@ -123,9 +123,9 @@ def _kept(outlet) -> dict:
     out = {}
     for kind in ('master', 'stock'):
         r = (MargImportRun.objects.filter(outlet=outlet, status=MargImportRun.DONE, **{f'{kind}_gz__isnull': False})
-             .order_by('-applied_at').values('id', 'applied_at').first())
-        if r:
-            out[kind] = {'id': str(r['id']), 'date': r['applied_at'].date().isoformat()}
+             .order_by('-applied_at').values('id', 'applied_at', 'reused').first())
+        if r:       # a run that borrowed the file carries the date of the import that brought it
+            out[kind] = {'id': str(r['id']), 'date': (r['reused'] or {}).get(kind) or r['applied_at'].date().isoformat()}
     return out
 
 
@@ -133,11 +133,13 @@ def _mode(given: set, kept: dict):
     """(mode, files to take from the last import) for the files chosen, or raise MargFileError in plain words."""
     if not given:
         raise files.MargFileError('Please choose at least one file.')
-    if 'master' in given and 'daybook' not in given:
-        raise files.MargFileError('The master file goes together with the daybook (it holds the ledgers the bills use). '
-                                  'Choose the daybook too, or choose only the stock report.')
     if 'daybook' not in given:
-        return R.STOCK, (['master'] if 'master' in kept else [])
+        if 'stock' not in given:
+            raise files.MargFileError('The master file alone changes nothing: choose the stock report with it (stock only), '
+                                      'or the daybook (customers, ledgers and bills).')
+        # stock only; the master (this upload's, else the last import's) gives pack sizes, HSN / GST and the 1 April
+        # opening stock. Its ledgers are not loaded: they go with the bills that use them.
+        return R.STOCK, ([] if 'master' in given else (['master'] if 'master' in kept else []))
     reuse = []
     if 'master' not in given:
         if 'master' not in kept:
@@ -215,7 +217,11 @@ def clean_choices(data, stored: dict) -> dict:
         raise ValueError('Too many single choices. Choose a whole column instead.')
     edits = clean_edits(data['edits']) if 'edits' in data else (stored.get('edits') or [])
     fill = bool(data['fillBlanks']) if 'fillBlanks' in data else bool(stored.get('fillBlanks'))
-    return {'use': use, 'fillBlanks': fill, 'picks': picks, 'edits': edits}
+    out = {'use': use, 'fillBlanks': fill, 'picks': picks, 'edits': edits}
+    for k in ('qtyFor', 'formQty'):          # which stock report the quantity answers belong to (run.carry_choices)
+        if k in stored:
+            out[k] = stored[k]
+    return out
 
 
 class MargImportView(APIView):
@@ -281,7 +287,8 @@ class MargImportView(APIView):
             blobs[kind] = bytes(MargImportRun.objects.filter(id=kept[kind]['id']).values_list(f'{kind}_gz', flat=True).first())
         older = MargImportRun.objects.filter(outlet=outlet).order_by('-created_at')
         answers = older.filter(answers_gz__isnull=False).values_list('answers_gz', flat=True).first()
-        choices = next((c for c in older.values_list('choices', flat=True)[:20] if c), {})
+        stock_bytes = raw.get('stock') or (R.ungz(blobs['stock']) if blobs.get('stock') else b'')
+        choices = R.carry_choices(next((c for c in older.values_list('choices', flat=True)[:20] if c), {}), R.stock_sha(stock_bytes))
         run = MargImportRun.objects.create(
             outlet=outlet, created_by=request.user, company=company, stock_date=sheet.as_on if sheet and mode != R.BOOKS else None,
             mode=mode, reused={k: kept[k]['date'] for k in reuse},
@@ -388,7 +395,8 @@ class MargImportAnswersView(APIView):
         locked = R.lock_reason(run.outlet)
         if locked:
             return _bad(locked, 'LOCKED', status.HTTP_409_CONFLICT)
-        if not _queue(run, False, request.user, (MargImportRun.CHECKED, MargImportRun.FAILED), answers_gz=R.gz(data)):
+        choices = {**(run.choices or {}), 'formQty': True}       # its loose / count answers are for this stock report
+        if not _queue(run, False, request.user, (MargImportRun.CHECKED, MargImportRun.FAILED), answers_gz=R.gz(data), choices=choices):
             return _bad('This import changed meanwhile. Please reload the page.', 'NOT_READY', status.HTTP_409_CONFLICT)
         run = _run_for(request, run_id)
         return Response(run_json(run, detail=True), status=status.HTTP_202_ACCEPTED)

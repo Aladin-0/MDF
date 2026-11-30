@@ -247,7 +247,7 @@ def build_plan(outlet, items, sheet: StockSheet, answers: Answers | None = None,
     # this outlet's own batches now: the MRP MediFlow has for the same batch (a suggestion for a blank, or a difference)
     old_mrp = {}
     from apps.inventory.models import Batch
-    for pid, bno, mrp, size in Batch.objects.filter(outlet=outlet, mrp__gt=0).values_list('product_id', 'batch_no', 'mrp', 'pack_size'):
+    for pid, bno, mrp, size in Batch.objects.filter(outlet=outlet, is_active=True, mrp__gt=0).values_list('product_id', 'batch_no', 'mrp', 'pack_size'):
         old_mrp[(pid, ' '.join((bno or '').upper().split()))] = (mrp, int(size or 1))
     plan.old_mrp = old_mrp
     plan.choices = choices

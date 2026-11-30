@@ -103,16 +103,17 @@ export function isRunning(status: RunStatus | undefined): boolean {
 
 /**
  * What uploading these files would do, before sending them (the server decides the same way and has the last word):
- *   stock only -> only the stock; daybook (+ master) -> customers, ledgers and bills; master alone -> refused.
+ *   stock (+ master) -> only the stock; daybook (+ master) -> customers, ledgers and bills; master alone -> refused.
  */
 export function uploadPlan(chosen: Iterable<FileKind>, kept: ImportState['kept'] = {}): { ok: boolean; mode?: ImportMode; words: string } {
     const has = new Set(chosen);
     if (!has.size) return { ok: false, words: 'Choose the files you want to import.' };
-    if (has.has('master') && !has.has('daybook')) {
-        return { ok: false, words: 'The master file goes together with the daybook. Choose the daybook too, or only the stock report.' };
-    }
     if (!has.has('daybook')) {
-        return { ok: true, mode: 'stock', words: 'Only the stock will be replaced. Customers, ledgers and bills stay as they are.' };
+        if (!has.has('stock')) return { ok: false, words: 'The master file alone changes nothing. Add the stock report (stock only) or the daybook.' };
+        const from = has.has('master') ? ' Pack sizes, HSN and GST come from this master file.'
+            : kept?.master ? ` Pack sizes, HSN and GST come from the last import's master file (${formatDay(kept.master.date)}).`
+                : ' Without a master file, pack sizes, HSN and GST come from MediFlow\'s products. Add the master file for Marg\'s.';
+        return { ok: true, mode: 'stock', words: `Only the stock will be replaced. Customers, ledgers and bills stay as they are.${from}` };
     }
     const masterNote = has.has('master') ? '' : ` Marg's ledgers are taken from the last import (${formatDay(kept?.master?.date)}).`;
     if (!has.has('master') && !kept?.master) {

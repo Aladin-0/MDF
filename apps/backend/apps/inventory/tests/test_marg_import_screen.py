@@ -391,7 +391,7 @@ def test_mediflows_mrp_of_the_same_batch_is_offered_never_filled_in_by_itself(sh
 def test_which_files_may_come_alone(shop):
     outlet, boss, client, _ = shop
     r = upload(client, outlet, only=('master',))
-    assert r.status_code == 400 and 'goes together with the daybook' in r.json()['error']['message']
+    assert r.status_code == 400 and 'alone changes nothing' in r.json()['error']['message']
     r = upload(client, outlet, only=('daybook',))
     assert r.status_code == 400 and 'choose the master file too' in r.json()['error']['message']
     r = upload(client, outlet, only=('master', 'daybook'))
@@ -432,6 +432,9 @@ def test_loading_the_same_files_again_changes_no_figure_in_any_mode(shop):
     stock = upload(client, outlet, only=('stock',)).json()
     assert stock['mode'] == 'stock' and list(stock['reused']) == ['master']
     assert same_figures(stock['preview']) == {}
+    assert stock['preview']['now']['historyCost'] > 0
+    with_master = upload(client, outlet, master=master, only=('master', 'stock')).json()
+    assert with_master['mode'] == 'stock' and with_master['reused'] == {} and same_figures(with_master['preview']) == {}
     books = upload(client, outlet, only=('daybook',)).json()
     assert books['mode'] == 'books' and set(books['reused']) == {'master', 'stock'}
     assert books['status'] == 'checked', books['error']
@@ -462,3 +465,38 @@ def test_a_job_queue_that_is_down_fails_the_run_at_once(shop, monkeypatch):
     r = upload(client, outlet).json()
     assert r['status'] == 'failed' and 'could not be reached' in r['error']
     assert client.get(f'/api/v1/inventory/marg-import/?outletId={outlet.id}').json()['busy'] is False
+
+
+
+@pytest.mark.django_db
+def test_a_new_product_gets_margs_pack_size_from_a_master_sent_with_the_stock(shop, monkeypatch):
+    outlet, boss, client, sheets = shop
+    strip = ('<TALLYMESSAGE><STOCKITEM NAME="DOLO 650 TAB" RESERVEDNAME=""><PARENT>ACME</PARENT><BASEUNITS>TAB</BASEUNITS>'
+             '<ADDITIONALUNITS>STRIP</ADDITIONALUNITS><CONVERSION>10</CONVERSION><DENOMINATOR>1</DENOMINATOR></STOCKITEM></TALLYMESSAGE>')
+    sheets['TEST PHARMA'] = stock_sheet(walker_mrp=4500, extra=[('DOLO 650 TAB', 2.5, 20, 30, 'D1')])
+    run = upload(client, outlet, master=master_xml(extra=strip), only=('master', 'stock')).json()
+    assert run['mode'] == 'stock' and run['status'] == 'checked', run['error']
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    b = Batch.objects.get(outlet=outlet, product__name='DOLO 650 TAB', is_active=True)
+    assert (b.pack_size, b.qty_strips, b.qty_loose) == (10, 2, 5)
+
+
+@pytest.mark.django_db
+def test_counted_quantities_only_answer_the_stock_report_they_were_given_for(shop):
+    outlet, boss, client, sheets = shop
+    sheets['TEST PHARMA'] = stock_sheet(walker_mrp=4500, extra=[('ARM SLING', -2, 50, 120)])
+    run = upload(client, outlet).json()
+    assert run['preview']['problems']['issues']['negative_stock']['count'] == 1
+    r = choose(client, run['id'], edits=[{'kind': 'negative_stock', 'product': 'ARM SLING', 'batch': '', 'stock': 4},
+                                         {'kind': 'mrp_missing', 'product': 'ARM SLING', 'batch': '', 'mrp': 130}]).json()
+    assert 'negative_stock' not in r['preview']['problems']['issues']
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    # the same report again: the count still answers it
+    same = upload(client, outlet).json()
+    assert 'negative_stock' not in same['preview']['problems']['issues']
+    # a newer report (another day): the old count is not used, the row is asked again; the MRP answer stays
+    sheets['NEWER'] = stock_sheet(walker_mrp=4500, extra=[('ARM SLING', -1, 50, 120)])
+    newer = upload(client, outlet, stock='NEWER').json()
+    assert newer['status'] == 'checked', newer['error']
+    assert newer['preview']['problems']['issues']['negative_stock']['count'] == 1
+    assert [e for e in newer['choices']['edits'] if e['product'] == 'ARM SLING'] == [{'kind': 'mrp_missing', 'product': 'ARM SLING', 'batch': '', 'mrp': 130}]
