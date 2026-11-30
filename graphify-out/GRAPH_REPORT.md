@@ -1,63 +1,63 @@
 # Graph Report - mediflow-deployement  (2026-11-30)
 
 ## Corpus Check
-- 1371 files · ~920,528 words
+- 1371 files · ~921,145 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 24 file(s) not represented in the graph (top: (none) 14, .Dockerfile 2, .xml 2)
 
 ## Summary
-- 10694 nodes · 35917 edges · 391 communities (229 shown, 162 thin omitted)
-- Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 4046 edges (avg confidence: 0.94)
+- 10699 nodes · 35891 edges · 378 communities (213 shown, 165 thin omitted)
+- Extraction: 89% EXTRACTED · 11% INFERRED · 0% AMBIGUOUS · INFERRED: 3997 edges (avg confidence: 0.94)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `7cacb2b0`
+- Built from commit: `8215fa86`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- poApi.ts
+- sys
 - Card
-- atomic_sale_save
-- ExpiryManagerPage.test.tsx
-- margImport.ts
-- uuid
+- billing/views.py
+- django_db_models_deletion
+- MargImportSection.tsx
+- django_urls
 - books.py
-- Button
-- PaymentView.test.tsx
-- Staff
+- Input
+- PaymentView.tsx
+- atomic_purchase_save
 - chain_views.py
 - .process_outlet_xml
-- AuditPolicy
+- policy.py
 - expiryManager.ts
-- useOutletId
-- apiClient.ts
-- dashboard/layout.tsx
+- SaleReturnItemsGrid.tsx
+- LoginForm.tsx
+- formatCurrency
 - test_ocr_matching.py
 - frontend/package.json
-- PODetailView.tsx
-- 11.4 inventory / purchases — detail
-- gemini_ocr.py
-- @testing-library/user-event
+- Button
+- lucide-react
+- PinTests
+- EditBatchModal.test.tsx
 - ErpReportService
 - gemini_ocr.py
 - rules.py
 - 5.2 billing
-- formatCurrency
-- search_query.py
+- Card
+- gst/views.py
 - package.json
 - .data
 - expiry.py
-- MobileSearch.tsx
+- BarcodeScanner.tsx
 - log_activity
 - JournalEntry
 - check_outlet_access
 - .put
-- ExporterPreflightValidator
-- tests_purchase_reports_db.py
-- daily_snapshot_views.py
+- C.3 GST suite (snapshot driven)
+- ReportFilterRibbon.tsx
+- reports/views.py
 - _str
-- .stock
+- make_staff
 - MargStockUpdate.tsx
 - frontend/types/index.ts
 - GlobalNavigation.tsx
@@ -67,88 +67,89 @@
 - report.py
 - TotalsSheet.test.tsx
 - get_audit_context
-- Audit / activity tracking: review of the feature
+- ActivityLog
 - GST Phase 4B Integration Blueprint
 - MasterProductFactory
 - app/layout.tsx
 - access.ts
-- SandboxConfiguration
+- poApi.ts
 - StaffTable.tsx
 - ProductEditTests
 - parse_skips.js
 - AuditContextMiddleware
 - Backend requirements.txt
-- assertOk
+- StockLedgerPage.test.tsx
 - get_latest_log
 - SaleEditMigrationTests
 - BillingPage
-- ScanBillDialog.tsx
+- SelectContent
 - dashboard_services.py
 - FakePoBackend
 - Batch model
 - MediFlow API Reference
-- MediFlow Stage-by-Stage Changelog
 - os
+- MediFlow Stage-by-Stage Changelog
+- SaleInvoice
 - test_marg_import_screen.py
-- AddFamilyMemberDialog.tsx
-- @testing-library/user-event
+- .patch
+- assertOk
 - po_views.py
-- stock_update.py
+- marg_import_views.py
 - form.tsx
 - ImmutabilityTests
 - compilerOptions
 - AuditAPITests
 - zod
-- DocumentRevision
-- reports/urls.py
+- LoginTests
+- ErpReportService
 - IsSuperAdmin
 - AddToShortbook.test.tsx
-- formatCurrency
+- apiClient.ts
 - OCRFlowTest
-- sale_update_service.py
-- D
-- useToast
-- sale_update_service.py
+- MasterProductAlias
+- test_gst_end_to_end.py
+- stockLedger.ts
+- 4.2 billing
 - django_db
 - .put
 - margImport.ts
 - test-setup.ts
-- cartLine.ts
-- AddLineSheet.tsx
-- run_job
-- VoucherBillAdjustmentSerializer
-- test_valuation_summary.py
+- MargImportReview.tsx
+- MainInvoiceWorkspace.tsx
+- suggestions.py
+- ManavataA4Invoice.tsx
+- PacketBTests
 - @playwright/test
-- SaleListView
-- ExpiryFilterBar.test.tsx
+- rebuild_gst_snapshots.py
+- InvoiceThermal.tsx
 - test_customer_update.py
-- Choices
+- repair_shifted_invoice_dates.py
 - shortcuts.ts
 - components.json
-- ManavataA4Invoice.tsx
-- Batch
+- PurchaseInvoiceDocument.tsx
+- Outlet
 - ledger_health.py
 - audit.ts
 - Inventory page, stock list and stock adjustment
-- ProductPage.test.tsx
+- attendance/views.py
 - DefinitionApiTests
 - scripts
-- clean_edits
-- ShortbookItem
+- read_answers
+- purchasePack.ts
 - GlobalModalManager.tsx
 - SaleReviseAPITests
-- usePermissions
+- access.ts
 - CartLineCard.tsx
-- SuggestInput.test.tsx
-- react
+- billing/[id]/page.tsx
+- billingDiscount.test.tsx
 - .claude/CLAUDE.md
-- working_outlet
-- ScheduleReportTab.tsx
+- app/layout.tsx
+- 0031_masterproduct_upper_trgm_indexes.py
 - test_orientation.py
 - sales-bill-mod.spec.ts
 - re
 - DiffEngine
-- PurchaseReturnTest
+- rebuild_stock_ledger
 - AddNewProductDrawer.test.tsx
 - inventory/page.tsx
 - api.py
@@ -157,22 +158,23 @@
 - MediFlow Testing Architecture
 - Billing POS Screen
 - 5.4 reports
-- A.7 attendance (`attendance/urls.py`, prefix `/api/v1/attendance/`; all DRF `IsAuthenticated` unless noted)
-- re
-- test_gst_rate_never_blocks.py
-- auditApi.ts
-- billingMarginUtils.ts
 - .get
-- purchases/views.py
-- AddNewProductDrawer.test.tsx
-- core/permissions.py
+- run.py
+- test_cost_floor_one_rule.py
+- ExporterPreflightValidator
+- billingMarginUtils.ts
+- LegacyCustomRoleTests
+- ManavataA4Layout.test.tsx
+- po_views.py
+- Permission
+- SaleReturnModTests
 - staffPermissions.ts
 - ProductPage.test.tsx
-- 3. Screens
+- SwitchOutletTests
 - ActivityTab
 - Batch-wise tracking: how other software does it, where MediFlow stands, and how to get the best of both
 - test_marg_import_screen.py
-- ActivityLogAdmin
+- MargStockUpdate
 - manifest.json
 - ApiHelper
 - payloadBuilders.ts
@@ -182,36 +184,35 @@
 - GSTDashboard component tree
 - WebcamCapture
 - Ledger
-- test_gst_end_to_end.py
-- @testing-library/user-event
-- PurchaseOrdersList.tsx
+- drawer.tsx
+- clean_units.py
 - clean_units.py
 - 0028_grant_correction_subrights_to_existing_editors.py
-- AuditContextPermission
-- accounts/admin.py
+- printColumns.ts
+- StaffAdmin
 - OutletFilteredManager
 - build_plan
 - GlobalShortcuts.tsx
-- StaffPinAuthTests
+- Doctor
 - RevisionsRegressionTest
 - TestSaleModificationOptionsView
 - training_data.py
-- BatchPlan
-- Outlet
+- DiscountMathTestCase
+- GSTTransactionSnapshot
 - signals.py
 - billing/views.py
 - frontend
 - volumes
 - GSTTransactionSnapshot model (apps/reports/models.py)
-- KioskMode
+- WebcamCapture
 - MargMigrationView
-- Customer
-- FailureLimiter
-- AuditPage.test.tsx
+- payment_services.py
+- test_bottle_purchase_and_billing
+- Command
 - 0004_outlet_state_code.py
 - TestBatchSchema
 - OutletFilteredManager
-- serialize_detail
+- 0015_activate_pharma_tax_slabs.py
 - LoginPage
 - CustomerCreateUpdateSerializer
 - inventory/views.py
@@ -223,33 +224,33 @@
 - ActivityLogAdmin
 - constants/index.ts
 - SummaryTests
-- PurchaseInvoiceAuditSerializer
+- _get_requested_outlet_ids
 - StaffManager
 - ref_testing_library_react
 - SaleInvoiceAuditSerializer
 - SalesReturnAuditSerializer
-- ProductSearchResult
+- inventory/admin.py
 - Command
-- QuotationListCreateView
-- allowsLoose
-- IsSuperAdminPermissionTests
-- CartLineCard.test.tsx
+- handleSave
+- scheduleTypes.ts
+- 0016_staff_can_edit_purchase_returns_and_more.py
+- MobileSearch.test.tsx
 - Calculator.tsx
 - celery
-- .clean
-- settingsStore.outlet.test.ts
-- LineEditorSheet.test.tsx
-- ValueError
-- DraftInvoiceItem
-- SettingsTab.tsx
+- 0017_staff_can_modify_paid_purchases_and_more.py
+- 0031_staff_pin_lookup.py
+- 0006_migrate_billrevisions.py
+- CoreConfig
+- 0009_populate_opening_qty.py
+- PurchasesConfig
 - Command
 - 6.2 Key components
 - gst_snapshot_service.py
 - payloadSchemas.ts
-- AuditConfig
+- ReceiptEntry
 - TestCase
-- .is_irn_cancelable
-- line_insights
+- 0011_customer_phone_unique_per_outlet.py
+- 0020_voucher_updated_at.py
 - InventoryConfig
 - Any
 - types/api.ts
@@ -258,41 +259,35 @@
 - SaleInvoice / SaleItem
 - C.4 `lib/apiClient.ts` (2228 L) — the single typed API facade
 - .test_batch_pre_locking_uses_sorted_bulk_query
-- po_services.py
-- django_db
+- 0026_merge_20261003_1403.py
+- 0003_activitylog_ip_is_routable.py
+- 0019_saleitem_hsn_code_saleitem_qty_returned_loose_and_more.py
 - settingsStore.outlet.test.ts
-- AuditContextPermission
+- 0012_merge_20261003_1403.py
 - TestCase
-- ActivityTab
+- 0012_outletsettings_enable_einvoice_and_more.py
 - offline-db.ts
-- MobileNav.test.tsx
+- core/migrations/0016_po_lifecycle.py
 - accounts/views.py
-- LedgerStatementPage.test.tsx
+- 0005_purchaseinvoice_ledger_note.py
 - test-api.js
 - xlsx_helpers.py
 - build
-- payload
+- 0007_remove_purchaseitem_sale_rate.py
 - constants/package.json
 - PurchasesHub.test.tsx
 - OutletFilteredManager
-- TestSaleModificationOptionsView
+- 0013_alter_purchaseorder_status.py
 - LoginPage
-- test_stock_out_sale
-- RepairCommandTests
+- 0020_distributor_ocr_aliases.py
+- 0011_gsttransactionsnapshot_gst_snapshot_document_idx.py
 - .get
-- test_purchase_create_concurrency
 - NewPurchaseFormUX.test.tsx
 - PartnerSerializer
-- utils.ts
+- SheetShell
 - MediFlow (MDF) — Production Deployment Guide
-- test_purchase_edit_concurrency
-- date
-- AuditJWTAuthentication
-- Logger
-- _uuid_key
-- POEvent
+- useBillingStore
 - ActivityEventLegacyAdapterSerializer
-- scheduleGate.test.ts
 - 1.1 Run, build, test
 - .post
 - OutletFilteredManager
@@ -300,22 +295,17 @@
 - types/package.json
 - sync_contracts.sh
 - OutletFilteredManager
-- atomic
-- SalesReturnAuditSerializer
-- expire_overdue
 - 3. Design
 - 0012_migrate_pack_sizes.py
 - GlobalModalManager.tsx
 - .eslintrc.json
 - test-math.js
-- gstState.ts
+- RightBillingRail.tsx
 - scan_cleanup.py
 - debouncedStorage.ts
 - Command
-- payloadSchemas.ts
 - 0017_po_renumber_duplicates.py
 - 0019_po_normalise_old_statuses.py
-- 0031_staff_pin_lookup.py
 - PurchaseDetailModal.test.tsx
 - dev-health-check.sh
 - .as_user
@@ -323,9 +313,8 @@
 - ScanRowStrip.tsx
 - Command
 - 0009_append_only.py
-- LedgerEntry
+- SaleItem
 - 0012_migrate_pack_sizes.py
-- Gap
 - 0013_inventory_search_performance.py
 - test_db_name.py
 
@@ -335,7 +324,7 @@
 3. `Button` - 371 edges
 4. `Outlet` - 292 edges
 5. `lucide-react` - 261 edges
-6. `Batch` - 252 edges
+6. `Batch` - 230 edges
 7. `useOutletId()` - 200 edges
 8. `Input` - 192 edges
 9. `SaleInvoice` - 187 edges
@@ -344,14 +333,14 @@
 ## Surprising Connections (you probably didn't know these)
 - `F.4 Tests (backend)` --references--> `authenticated_client()`  [INFERRED]
   PROJECT_MAP.md → apps/backend/conftest.py
-- `A.6 accounts: dashboard (view classes exist in `accounts/views.py:2133-2155`, but ONLY referenced from the unmounted `accounts/urls.py`)` --references--> `IsManagerOrAbove`  [INFERRED]
-  PROJECT_MAP.md → apps/backend/apps/core/permissions.py
 - `ScheduleHRegister (l.296) `billing_schedulehregister`` --references--> `schedule_h_validate()`  [INFERRED]
   PROJECT_MAP.md → apps/backend/apps/billing/services.py
 - `BillRevision (l.786) `billing_billrevision`` --references--> `DocumentRevisionV2`  [INFERRED]
   PROJECT_MAP.md → apps/backend/apps/audit/models.py
 - `B1. inventory/models.py` --references--> `_auto_create_stock_adjustment()`  [INFERRED]
   PROJECT_MAP.md → apps/backend/apps/inventory/services.py
+- `GSTTransactionSnapshot (models.py:6, table `reports_gsttransactionsnapshot`)` --references--> `create_sale_snapshots()`  [INFERRED]
+  PROJECT_MAP.md → apps/backend/apps/reports/gst_snapshot_service.py
 
 ## Import Cycles
 - 2-file cycle: `apps/backend/apps/purchases/po_services.py -> apps/backend/apps/purchases/services.py -> apps/backend/apps/purchases/po_services.py`
@@ -362,187 +351,179 @@
 - **GST Dashboard UI component and API flow** — docs_plans_gst_dashboard_b2_plan_gstdashboard, docs_plans_gst_dashboard_b2_plan_validation_panel, docs_plans_gst_dashboard_b2_plan_reconciliation_widget, docs_plans_gst_dashboard_b2_plan_gst_api_contracts, docs_plans_gst_dashboard_b2_plan_export_actions [EXTRACTED 1.00]
 - **GST snapshot population from Sale, SalesReturn and Purchase items** — docs_phase2_snapshot_mapping_rules_saleitem_mapping, docs_phase2_snapshot_mapping_rules_salesreturnitem_mapping, docs_phase2_snapshot_mapping_rules_purchaseitem_mapping, docs_phase2_snapshot_mapping_rules_gst_transaction_snapshot [EXTRACTED 1.00]
 
-## Communities (391 total, 162 thin omitted)
-
-### Community 0 - "poApi.ts"
-Cohesion: 0.07
-Nodes (21): CanCancelPurchaseOrders, CanSendPurchaseOrders, _fail(), _m(), _outlet_id(), wrapper(), PublicPORateThrottle, PurchaseOrderBulkCreateView (+13 more)
+## Communities (378 total, 165 thin omitted)
 
 ### Community 1 - "Card"
+Cohesion: 0.04
+Nodes (102): PayablesPage(), ReceivablesPage(), DashboardPage(), HourlySalesChart, AccountsSummaryCards(), formatINR(), Props, AVATAR_COLORS (+94 more)
+
+### Community 2 - "billing/views.py"
 Cohesion: 0.03
-Nodes (158): LoginForm(), LoginPage(), metadata, ExpensesPage(), OverviewPage(), PayablesPage(), ReceivablesPage(), DashboardPage() (+150 more)
+Nodes (79): customer_for_ledger(), FamilyAccountError, resolve_bill_parties(), test_opening_the_credit_page_builds_credit_accounts_for_that_outlet_only(), CreditAccount, Meta, CreditTransaction, Meta (+71 more)
 
-### Community 2 - "atomic_sale_save"
-Cohesion: 0.03
-Nodes (55): customer_for_ledger(), record_activity(), record_revision(), CreditTransaction, Meta, InvoicePayment, Meta, ScheduleHRegister (+47 more)
+### Community 3 - "django_db_models_deletion"
+Cohesion: 0.02
+Nodes (57): Migration, Migration, Migration, Migration, Migration, Migration, Migration, Migration (+49 more)
 
-### Community 3 - "ExpiryManagerPage.test.tsx"
-Cohesion: 0.20
-Nodes (7): mockToast, getSearch(), listeners, navigationMock, router, routerPush, setUrl()
+### Community 4 - "MargImportSection.tsx"
+Cohesion: 0.09
+Nodes (36): KINDS, Review, reviewOf(), TaskCard(), blockingIssueCount(), byKey(), ChoiceField, choicesChanged() (+28 more)
 
-### Community 4 - "margImport.ts"
-Cohesion: 0.06
-Nodes (79): CorrectionsList(), DifferenceRows(), DifferencesPanel(), FieldChoice(), IssueList(), SizeChanges(), USE_LABELS, History() (+71 more)
-
-### Community 5 - "uuid"
-Cohesion: 0.03
-Nodes (40): DebitNoteModTests, StaffPinAuthTests, Command, Command, ActivityLog, Meta, DocumentRevisionV2, Meta (+32 more)
+### Community 5 - "django_urls"
+Cohesion: 0.07
+Nodes (21): DocumentRevisionV2, Meta, SystemEvent, Meta, BaseRevisionTestCase, make_test_invoice(), make_test_medicine(), make_test_receipt() (+13 more)
 
 ### Community 6 - "books.py"
-Cohesion: 0.04
-Nodes (55): Command, Command, ImportRefused, Books, build_books(), cents(), Entry, Fix (+47 more)
+Cohesion: 0.05
+Nodes (47): Command, ImportRefused, Books, build_books(), cents(), Entry, Fix, History (+39 more)
 
-### Community 7 - "Button"
-Cohesion: 0.02
-Nodes (240): INR(), LEDGER_SORT_OPTIONS, LedgerStatementPage(), handleRowClick(), SourceType, txColor(), txIcon(), txTypeLabel() (+232 more)
+### Community 7 - "Input"
+Cohesion: 0.03
+Nodes (162): INR(), LEDGER_SORT_OPTIONS, LedgerStatementPage(), handleRowClick(), SourceType, txColor(), txIcon(), txTypeLabel() (+154 more)
 
-### Community 8 - "PaymentView.test.tsx"
-Cohesion: 0.32
-Nodes (4): baseDraft(), Harness(), makeCheckout(), seed()
+### Community 8 - "PaymentView.tsx"
+Cohesion: 0.09
+Nodes (26): CheckoutFlags, CheckRow, CollectState, CollectStateInput, countLossLines(), FixTarget, formatINR(), getCheckRows() (+18 more)
 
-### Community 9 - "Staff"
-Cohesion: 0.02
-Nodes (76): Staff, Meta, LedgerFactory, Meta, make_purchase(), PurchaseItemAuditSerializer, Meta, PaymentAllocation (+68 more)
+### Community 9 - "atomic_purchase_save"
+Cohesion: 0.03
+Nodes (29): PaymentAllocation, Meta, PaymentEntry, Meta, parse_purchase_pkg(), _d(), effective_rate(), for_batch() (+21 more)
 
 ### Community 10 - "chain_views.py"
-Cohesion: 0.05
-Nodes (40): Command, get_audit_context(), _actor(), after_commit(), _go(), client_ip(), _count_failure(), device_label() (+32 more)
+Cohesion: 0.04
+Nodes (41): Command, get_audit_context(), _actor(), after_commit(), _go(), client_ip(), device_label(), inside_network() (+33 more)
 
-### Community 12 - "AuditPolicy"
-Cohesion: 0.40
-Nodes (3): AuditPolicy, Meta, maybe_purge()
+### Community 12 - "policy.py"
+Cohesion: 0.13
+Nodes (10): Command, AuditFlag, Meta, AuditPolicy, Meta, _allow_purge(), get_policy(), maybe_purge() (+2 more)
 
 ### Community 13 - "expiryManager.ts"
-Cohesion: 0.04
-Nodes (89): ExpiryManagerPage(), ExpiryManagerView(), mockToast, renderPage(), ROWS, table(), tick(), Props (+81 more)
+Cohesion: 0.03
+Nodes (103): ExpiryManagerPage(), ExpiryManagerView(), mockToast, renderPage(), ROWS, table(), tick(), Props (+95 more)
 
-### Community 14 - "useOutletId"
-Cohesion: 0.04
-Nodes (67): LedgersPage(), handleLedgerSaved(), handleSync(), load(), NewCreditNoteContent(), handleSelectInvoice(), NewCreditNotePage(), formatExpiryDate() (+59 more)
+### Community 14 - "SaleReturnItemsGrid.tsx"
+Cohesion: 0.16
+Nodes (12): NewCreditNoteContent(), handleSelectInvoice(), NewCreditNotePage(), formatExpiryDate(), RowProductSearch(), SaleReturnItemsGrid(), SaleReturnItemsGridProps, calcItemTotal() (+4 more)
 
-### Community 15 - "apiClient.ts"
-Cohesion: 0.04
-Nodes (64): ChainDashboardPage(), fmt(), KPICard(), QuotationsPage(), Providers(), fd(), fdShort(), fmt() (+56 more)
+### Community 15 - "LoginForm.tsx"
+Cohesion: 0.16
+Nodes (15): LoginForm(), LoginPage(), metadata, Providers(), SessionSync(), authApi, applyOutletContext(), switchOutlet() (+7 more)
 
-### Community 16 - "dashboard/layout.tsx"
-Cohesion: 0.41
-Nodes (10): AdminLayout(), BillingLayout(), DashboardLayout(), DashboardLayout(), DashboardSkeleton(), SKELETON_HEIGHTS, GlobalOverlays(), OfflineBanner() (+2 more)
+### Community 16 - "formatCurrency"
+Cohesion: 0.06
+Nodes (88): ProductInventoryPage(), ExpiryActionBar(), Props, KPIRibbon(), ValidationPanel(), BatchBreakdown(), BatchDetailDrawer(), ExpiryTable() (+80 more)
 
 ### Community 17 - "test_ocr_matching.py"
 Cohesion: 0.06
-Nodes (53): _catalog_index(), _distributor_records(), learn_distributor_alias(), is_own_name(), alias_key(), CatalogProduct, decide_product(), _dist_tokens() (+45 more)
+Nodes (53): build_product_matcher(), match(), _catalog_index(), learn_distributor_alias(), is_own_name(), _product_context(), alias_key(), CatalogProduct (+45 more)
 
 ### Community 18 - "frontend/package.json"
 Cohesion: 0.04
-Nodes (77): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, cmdk@^1.1.1, date-fns@^4.1.0, dexie@^4.3.0, fuse.js@^7.5.0, @hookform/resolvers@^5.2.2 (+69 more)
+Nodes (76): dependencies, class-variance-authority@^0.7.1, clsx@^2.1.1, cmdk@^1.1.1, date-fns@^4.1.0, dexie@^4.3.0, fuse.js@^7.5.0, @hookform/resolvers@^5.2.2 (+68 more)
 
-### Community 19 - "PODetailView.tsx"
+### Community 19 - "Button"
+Cohesion: 0.03
+Nodes (127): PurchaseOrderDetailPage(), PurchasesPage(), TAB_VALUES, tabs, AttentionTab(), FlagCard(), AddFamilyMemberDialog(), FAMILY_RELATIONS (+119 more)
+
+### Community 20 - "lucide-react"
 Cohesion: 0.05
-Nodes (46): PurchaseOrderDetailPage(), fmt(), PublicPurchaseOrderPage(), STATUS_NOTE, POConfirmModal(), POStatusBadge(), STYLE, Props (+38 more)
+Nodes (59): LEDGER_NAME_COLORS, LedgersPage(), handleLedgerSaved(), handleSync(), load(), NATURE_COLORS, AttendancePage(), StaffPage() (+51 more)
 
-### Community 20 - "11.4 inventory / purchases — detail"
-Cohesion: 0.17
-Nodes (7): POError, _get_outlet(), po_errors(), PurchaseOrderSettingsView, _settings_json(), ShortbookDetailView, ShortbookProductInfoView
-
-### Community 21 - "gemini_ocr.py"
-Cohesion: 0.08
-Nodes (29): auto_rotate_enabled(), _cache(), call_gemini(), extract_invoice(), _extract_with_verification(), fallback_model(), GeminiHeader, GeminiInvoice (+21 more)
-
-### Community 22 - "@testing-library/user-event"
-Cohesion: 0.05
-Nodes (15): batch, mockToast, open(), update, give(), ok(), summaryMock, valuationOk (+7 more)
+### Community 22 - "EditBatchModal.test.tsx"
+Cohesion: 0.11
+Nodes (11): QuickEditField, EditBatchModal(), batch, mockToast, open(), Caching, Editing batches and products (the old "Quick edit"), Inventory page, stock list and stock adjustment (+3 more)
 
 ### Community 23 - "ErpReportService"
 Cohesion: 0.05
 Nodes (37): devDependencies, autoprefixer@10.4.19, eslint@8.57.0, eslint-config-next@14.2.15, identity-obj-proxy@^3.0.0, jest@^30.3.0, jest-environment-jsdom@^30.3.0, openapi-typescript@^7.13.0 (+29 more)
 
 ### Community 24 - "gemini_ocr.py"
-Cohesion: 0.06
-Nodes (52): build_prompt(), check_line_math(), check_row_alignment(), _clean_box(), find_issues(), normalize_expiry(), normalize_extraction(), _num() (+44 more)
+Cohesion: 0.04
+Nodes (77): auto_rotate_enabled(), build_prompt(), call_gemini(), check_line_math(), check_row_alignment(), _clean_box(), extract_invoice(), _extract_with_verification() (+69 more)
 
 ### Community 25 - "rules.py"
-Cohesion: 0.13
-Nodes (27): Command, ActivityEvent, Meta, _cfg(), _count_today(), dry_run(), evaluate_event(), FlagSpec (+19 more)
+Cohesion: 0.11
+Nodes (28): Command, ActivityEvent, Meta, _cfg(), _count_today(), dry_run(), evaluate_event(), FlagSpec (+20 more)
 
 ### Community 26 - "5.2 billing"
 Cohesion: 0.06
-Nodes (30): DraftInvoice, Meta, DraftInvoiceSerializer, Meta, SaleInvoiceSerializer, Meta, QuotationSaleSchemaParityTest, RetryEinvoiceView (+22 more)
+Nodes (35): batch_no(), 5.2 billing, 5.3 inventory & purchases, 5.4 reports, 5. Data models, B1. inventory/models.py, B2. purchases/models.py, BillRevision (l.786) `billing_billrevision` (+27 more)
 
-### Community 27 - "formatCurrency"
-Cohesion: 0.03
-Nodes (200): ConsolidatedPurchaseBookPage(), FormatMode, GrossLossOnReturnPage(), GrossLossReport, GrossLossRow, percent(), rupees(), ErpGrossProfitPage() (+192 more)
+### Community 27 - "Card"
+Cohesion: 0.04
+Nodes (148): OverviewPage(), DocumentRevision, RevisionDetailPage(), RevisionDetailPage(), VoucherEntryPage(), DiffRow(), DocumentRevision, VoucherRevisionsPage() (+140 more)
 
-### Community 28 - "search_query.py"
-Cohesion: 0.12
-Nodes (37): SupplierFactory, Meta, books(), IT(), item(), L(), line(), load() (+29 more)
+### Community 28 - "gst/views.py"
+Cohesion: 0.11
+Nodes (24): GstTaxpayerAuth, Meta, normalize_invoice_number(), sync_gstr2b_job(), get_user_outlet(), GSTExportAuditView, GSTR1InvoicesView, GSTR1ValidationView (+16 more)
 
 ### Community 29 - "package.json"
-Cohesion: 0.06
-Nodes (38): author, bugs, url, dependencies, @radix-ui/react-alert-dialog@^1.1.15, description, devDependencies, @testing-library/react@^16.3.2 (+30 more)
+Cohesion: 0.05
+Nodes (40): QUICK_EDIT_LABELS, author, bugs, url, dependencies, @radix-ui/react-alert-dialog@^1.1.15, description, devDependencies (+32 more)
 
 ### Community 30 - ".data"
-Cohesion: 0.10
-Nodes (10): AccessTests, AlertTests, at(), DashboardBase, MarginTests, SalesTotalsTests, TopSellerTests, TrendTests (+2 more)
+Cohesion: 0.27
+Nodes (3): at(), SalesTotalsTests, TrendTests
 
 ### Community 31 - "expiry.py"
-Cohesion: 0.09
-Nodes (26): annotated_batches(), build_rows(), confirms_identity(), _count(), _date(), expiry_queryset(), ExpiryFilters, ExpiryParamError (+18 more)
+Cohesion: 0.05
+Nodes (32): EffectivePermissionsMatchTheApi, PermissionMatrixFixtureTests, Command, build_permission_matrix(), _User, canonical_role(), effective_permissions(), annotated_batches() (+24 more)
 
-### Community 32 - "MobileSearch.tsx"
-Cohesion: 0.08
-Nodes (26): AddLineSheet(), batch(), product(), setup(), setupWithCart(), BarcodeScanner(), BarcodeScannerProps, FORMATS (+18 more)
+### Community 32 - "BarcodeScanner.tsx"
+Cohesion: 0.22
+Nodes (6): BarcodeScannerProps, FORMATS, MESSAGES, ScanState, originalMediaDevices, UNSUPPORTED_MESSAGE
 
 ### Community 33 - "log_activity"
-Cohesion: 0.05
-Nodes (8): AuditContextMiddleware, ActivityLogSerializer, Meta, log_activity(), AuditLogTests, dummy_get_response(), AsyncLoggingTests, BillingRevisionTests
+Cohesion: 0.06
+Nodes (10): AuditContextMiddleware, ActivityLogSerializer, Meta, log_activity(), AuditLogTests, dummy_get_response(), BillingRevisionTests, 5.1 accounts / attendance / audit / core (+2 more)
 
 ### Community 34 - "JournalEntry"
-Cohesion: 0.03
-Nodes (48): atomic_debit_note_update(), _recompute_invoice_outstanding(), _amounts_by_rate(), _build_purchase_gst_lines(), _build_sale_gst_lines(), _cess_ledger(), _create_lines_and_update_balances(), _get_components_safe() (+40 more)
+Cohesion: 0.04
+Nodes (43): AuditService, _amounts_by_rate(), _build_purchase_gst_lines(), _build_sale_gst_lines(), _cess_ledger(), _create_lines_and_update_balances(), _get_components_safe(), _get_customer_ledger() (+35 more)
 
 ### Community 35 - "check_outlet_access"
 Cohesion: 0.07
-Nodes (10): BillRevisionPermissionTests, MockView, CanEditSaleReturns, CanManageProducts, CanViewPurchaseRates, CanVoidRecords, check_outlet_access(), has_bill_revision_permission() (+2 more)
+Nodes (10): BillRevisionPermissionTests, MockView, CanEditSaleReturns, CanManageProducts, CanViewBillRevisionHistory, CanVoidRecords, check_outlet_access(), has_bill_revision_permission() (+2 more)
 
 ### Community 36 - ".put"
-Cohesion: 0.08
-Nodes (8): RoleEscalationTests, AuditTests, BatchEditBase, FreshnessTests, PermissionTests, StockSafetyTests, ValidationTests, WarningTests
+Cohesion: 0.15
+Nodes (3): FreshnessTests, ValidationTests, WarningTests
 
-### Community 37 - "ExporterPreflightValidator"
+### Community 37 - "C.3 GST suite (snapshot driven)"
+Cohesion: 0.04
+Nodes (28): code_from_gstin(), ExportBlockedException, GSTExportService, Rule37Adjustment, Meta, format_gst_date(), GSTR1Builder, GSTR3BBuilder (+20 more)
+
+### Community 38 - "ReportFilterRibbon.tsx"
 Cohesion: 0.13
-Nodes (6): ExporterPreflightValidator, GSTR1ValidationConfig, GSTR3BPreflightValidator, check_decimals(), is_zero(), ValidationResult
+Nodes (24): columnHelper, GSTR1Page(), InvoiceRow, col31, col4, GSTR3BPage(), Table31Row, Table4Row (+16 more)
 
-### Community 38 - "tests_purchase_reports_db.py"
-Cohesion: 0.19
-Nodes (18): D(), make_invoice(), make_note(), params(), shop(), test_bill_amount_is_the_invoice_value_not_net_of_ledger_adjustment(), test_date_range_is_inclusive_and_falls_back_to_created_at_when_invoice_date_missing(), test_excel_exports_download_with_matching_totals() (+10 more)
-
-### Community 39 - "daily_snapshot_views.py"
-Cohesion: 0.08
-Nodes (17): Partner, Meta, CanManagePartners, bank_options(), DailyCashReportView, DailySnapshotExportView, DailySnapshotView, FixedMonthlyExpenseView (+9 more)
+### Community 39 - "reports/views.py"
+Cohesion: 0.04
+Nodes (37): CanAccessReports, Migration, bank_options(), DailyCashReportView, DailySnapshotExportView, DailySnapshotView, FixedMonthlyExpenseView, get_daily_snapshot_data() (+29 more)
 
 ### Community 40 - "_str"
 Cohesion: 0.09
-Nodes (13): _build_pack_lookup(), _clean_salt(), _date(), _dec(), _gstin(), _hsn(), _int(), _marg_drug_type() (+5 more)
+Nodes (14): _build_pack_lookup(), _clean_salt(), Command, _date(), _dec(), _gstin(), _hsn(), _int() (+6 more)
 
-### Community 41 - ".stock"
-Cohesion: 0.22
-Nodes (4): AdjustmentTests, ExpiryTests, InventoryListBase, LowStockTests
+### Community 41 - "make_staff"
+Cohesion: 0.07
+Nodes (12): AccessControlBase, make_staff(), BatchEditBase, PermissionTests, StockSafetyTests, AdjustmentTests, ExpiryTests, InventoryListBase (+4 more)
 
 ### Community 42 - "MargStockUpdate.tsx"
-Cohesion: 0.13
-Nodes (27): KIND_WORDS, save(), RowCard(), TOTAL_ROWS, getStoredToken(), authOnly(), Bulk, BULK_LABELS (+19 more)
+Cohesion: 0.12
+Nodes (30): ErrorBox(), KIND_WORDS, Review(), save(), RowCard(), TOTAL_ROWS, Totals(), formatValue() (+22 more)
 
 ### Community 43 - "frontend/types/index.ts"
 Cohesion: 0.02
-Nodes (140): ExpiryReportPage(), SalesSummaryPage(), StockValuationPage(), BillAdjustmentModalProps, DashboardHeaderProps, BatchReportTabProps, DateRangePickerProps, PERIOD_LABELS (+132 more)
+Nodes (170): PurchaseReturnsPage(), STATUS_COLORS, SalesSummaryPage(), StockValuationPage(), BillAdjustmentModal(), BillAdjustmentModalProps, formatINR(), PurchaseReturnDetailModal() (+162 more)
 
 ### Community 44 - "GlobalNavigation.tsx"
-Cohesion: 0.06
-Nodes (26): build_product_matcher(), match(), _calculate_confidence(), _clean_item(), _clean_name(), _deskew(), detect_column_map(), extract_line_items() (+18 more)
+Cohesion: 0.05
+Nodes (32): _clean_item(), _clean_name(), _deskew(), detect_column_map(), _distributor_records(), extract_line_items(), extract_text_blocks(), _group_into_rows() (+24 more)
 
 ### Community 45 - "BatchGrid.tsx"
 Cohesion: 0.08
-Nodes (46): BatchGrid(), COLUMNS, ColumnSpec, GridBatchRow, optionsFor(), selectValue(), SHOW_AS_MONEY, was() (+38 more)
+Nodes (48): BatchGrid(), BatchGridProps, COLUMNS, ColumnSpec, GridBatchRow, optionsFor(), selectValue(), SHOW_AS_MONEY (+40 more)
 
 ### Community 46 - "Outlet model"
 Cohesion: 0.13
@@ -553,44 +534,40 @@ Cohesion: 0.07
 Nodes (28): BASE_URL, CI, jobs, test, name, on, pull_request, push (+20 more)
 
 ### Community 48 - "report.py"
-Cohesion: 0.08
-Nodes (23): annotated_batches(), _book(), classify(), classify_batch(), _describe(), packs(), recompute_running(), repair() (+15 more)
+Cohesion: 0.05
+Nodes (33): _packs(), trace(), _d(), filters_text(), packs_words(), _s(), signed_words(), annotated_batches() (+25 more)
 
 ### Community 49 - "TotalsSheet.test.tsx"
 Cohesion: 0.33
 Nodes (3): line(), open(), seed()
 
 ### Community 50 - "get_audit_context"
-Cohesion: 0.25
-Nodes (4): AuditContext, get_audit_context(), reset_audit_context(), set_audit_context()
+Cohesion: 0.18
+Nodes (5): AuditContext, get_audit_context(), reset_audit_context(), set_audit_context(), AuditContextPermission
 
-### Community 51 - "Audit / activity tracking: review of the feature"
-Cohesion: 0.13
-Nodes (14): 1. The short version, 3. Findings, 4. What works well, 5. What I could not check, 6. Decisions I need from you, 7. Suggested plan, 8. Evidence (re-run any time), A. Events are not being recorded (+6 more)
+### Community 51 - "ActivityLog"
+Cohesion: 0.07
+Nodes (20): ActivityLogAdmin, Command, ActivityLog, Meta, UnifiedRevisionDetailView, 1. The short version, 2. How the feature is built (as found), 3. Findings (+12 more)
 
 ### Community 52 - "GST Phase 4B Integration Blueprint"
 Cohesion: 0.24
 Nodes (11): GST Phase 4B Integration Blueprint, GSTR2BFetchService (planned), GSTR2BReconciliationService (planned), GstReconciliationMatch model (planned), IMS (Invoice Management System) Phase 4C, GSTR-2B reconciliation precedes IMS and filing, GST Sandbox Deferred Plan, Kept sandbox foundation (models and services) (+3 more)
 
 ### Community 53 - "MasterProductFactory"
-Cohesion: 0.05
-Nodes (59): CustomerFactory, Meta, LedgerGroupFactory, Meta, OrganizationFactory, Meta, OutletFactory, Meta (+51 more)
+Cohesion: 0.03
+Nodes (122): CustomerFactory, Meta, LedgerFactory, Meta, LedgerGroupFactory, Meta, OrganizationFactory, Meta (+114 more)
 
 ### Community 54 - "app/layout.tsx"
-Cohesion: 0.21
-Nodes (12): metadata, RootLayout(), viewport, Toast, ToastActionElement, ToastClose, ToastDescription, ToastProps (+4 more)
+Cohesion: 0.33
+Nodes (9): Toast, ToastActionElement, ToastClose, ToastDescription, ToastProps, ToastTitle, toastVariants, ToastViewport (+1 more)
 
-### Community 55 - "access.ts"
-Cohesion: 0.18
-Nodes (3): ScanPhotoCleanupTest, _ScanTestBase, StaleDraftCleanupTest
-
-### Community 56 - "SandboxConfiguration"
-Cohesion: 0.16
-Nodes (9): SandboxAuthService, _get_fernet(), SandboxConfiguration, Meta, generate_ewb_payload(), _quantize(), request_ewaybill(), run_live_test() (+1 more)
+### Community 56 - "poApi.ts"
+Cohesion: 0.09
+Nodes (26): fmt(), PublicPurchaseOrderPage(), STATUS_NOTE, Props, RowsProps, API_URL, call(), fetchPublicPO() (+18 more)
 
 ### Community 57 - "StaffTable.tsx"
-Cohesion: 0.19
-Nodes (22): LeavePurchaseDialog(), LeavePurchaseDialogProps, PackSizeConfirmDialog(), PackSizeConfirmDialogProps, normalizeRole(), ROLE_COLORS, StaffTable(), StaffTableProps (+14 more)
+Cohesion: 0.25
+Nodes (19): LeavePurchaseDialog(), LeavePurchaseDialogProps, PackSizeConfirmDialog(), PackSizeConfirmDialogProps, normalizeRole(), ROLE_COLORS, StaffTable(), StaffTableProps (+11 more)
 
 ### Community 59 - "parse_skips.js"
 Cohesion: 0.20
@@ -600,17 +577,17 @@ Nodes (8): allFiles, files, fs, glob, jsFiles, path, skipList, testDir
 Cohesion: 0.18
 Nodes (11): Backend requirements.txt, Celery + Redis task queue, cryptography (Fernet), Django 5.0.3, Django REST Framework + SimpleJWT, OCR stack (rapidocr-onnxruntime, opencv, rapidfuzz, google-genai, pydantic), PostgreSQL driver psycopg2-binary, WeasyPrint / ReportLab PDF generation (+3 more)
 
-### Community 62 - "assertOk"
-Cohesion: 0.06
-Nodes (45): StockLedgerPage(), PACK, setup(), trace, card(), entry(), healthMock, ledgerMock (+37 more)
+### Community 62 - "StockLedgerPage.test.tsx"
+Cohesion: 0.11
+Nodes (15): StockLedgerPage(), card(), entry(), healthMock, ledgerMock, mockListeners, mockRouter, mockToast (+7 more)
 
 ### Community 63 - "get_latest_log"
-Cohesion: 0.05
-Nodes (10): count_logs(), _events(), get_latest_log(), LegacyLog, make_product(), AuthEventTests, ChangesDiffTests, SensitiveFieldsTests (+2 more)
+Cohesion: 0.04
+Nodes (15): failed_writes(), count_logs(), _events(), get_latest_log(), LegacyLog, make_batch(), make_outlet(), make_product() (+7 more)
 
-### Community 66 - "ScanBillDialog.tsx"
-Cohesion: 0.19
-Nodes (9): MAX_SCAN_PAGES, Page, Props, ScanBillDialog(), ScanUploadResult, toPage(), post, setup() (+1 more)
+### Community 66 - "SelectContent"
+Cohesion: 0.04
+Nodes (97): ExpensesPage(), INR(), STATUS_BADGE, TYPE_COLORS, VoucherListPage(), LedgerDrilldown(), LedgerDrilldown(), SalesPage() (+89 more)
 
 ### Community 67 - "dashboard_services.py"
 Cohesion: 0.15
@@ -624,33 +601,33 @@ Nodes (12): openpyxl / xlrd / django-import-export, productsApi, import_marg_dat
 Cohesion: 0.23
 Nodes (12): Batch expiry status (ACTIVE / NEAR_EXPIRY / EXPIRED), MediFlow API Reference, authApi, dashboardApi, inventoryApi, Mock API layer (lib/mockApi.ts, NEXT_PUBLIC_USE_MOCK), Mock data IDs reference (staff, products, distributors, purchases), purchasesApi (+4 more)
 
+### Community 71 - "os"
+Cohesion: 0.04
+Nodes (18): _count_failure(), Command, Command, BaseGstProvider, get_active_provider(), SandboxGstProvider, fetch_sandbox_access_token(), get_sandbox_access_token() (+10 more)
+
 ### Community 72 - "MediFlow Stage-by-Stage Changelog"
 Cohesion: 0.12
 Nodes (22): MediFlow Stage-by-Stage Changelog, billingStore (Zustand), lib/gst.ts GST calculation helper, lib/offline-db.ts Dexie IndexedDB, Stage 1 Project Scaffold and Auth, Stage 2 Dashboard Layout and Navigation, Stage 3 KPI Dashboard and Charts, Stage 4 Billing POS (+14 more)
 
-### Community 73 - "os"
-Cohesion: 0.10
-Nodes (14): process_pending_ewaybill(), process_pending_irn(), threaded_process_pending_irn(), line_hsn(), SandboxAPIClient, SandboxIntegrationError, cancel_einvoice(), generate_irn_payload() (+6 more)
+### Community 73 - "SaleInvoice"
+Cohesion: 0.04
+Nodes (35): AgingLimitExceededException, CreditLimitExceededException, validate_credit_exposure(), validate_invoice_aging(), validate_statutory_compliance(), SaleInvoice, Meta, calculate_line_item() (+27 more)
 
 ### Community 74 - "test_marg_import_screen.py"
 Cohesion: 0.17
 Nodes (10): DISTRIBUTORS, LABEL, Line, ME, PO, PRODUCTS, SB, SB_LABEL (+2 more)
 
-### Community 75 - "AddFamilyMemberDialog.tsx"
-Cohesion: 0.13
-Nodes (22): AddFamilyMemberDialog(), FAMILY_RELATIONS, serverReason(), toMember(), CustomerLookup(), LookupResult, money(), Props (+14 more)
-
-### Community 76 - "@testing-library/user-event"
-Cohesion: 0.17
-Nodes (11): RemoveStockDialog(), row(), assign, DIST, OPENING(), setup(), remove, ROWS (+3 more)
+### Community 76 - "assertOk"
+Cohesion: 0.26
+Nodes (18): MargImportSection(), check(), download(), saveReview(), sendAnswers(), compare(), assertOk(), applyImport() (+10 more)
 
 ### Community 77 - "po_views.py"
-Cohesion: 0.06
-Nodes (51): SECTION_IDS, SettingsPage(), SettingsPageContent(), AttendanceSettingsSection(), AttendanceSettingsSectionProps, BillingPricingSettingsSection(), BillingSettingsSection(), BillingSettingsSectionProps (+43 more)
+Cohesion: 0.05
+Nodes (84): AdminLayout(), BillingLayout(), DashboardLayout(), SECTION_IDS, SettingsPage(), SettingsPageContent(), DashboardLayout(), SmartCheckInBanner() (+76 more)
 
-### Community 78 - "stock_update.py"
-Cohesion: 0.13
-Nodes (15): _add_batch(), alnum(), apply_update(), ledger(), choice_of(), clean_row_choice(), compare(), mediflow_side() (+7 more)
+### Community 78 - "marg_import_views.py"
+Cohesion: 0.06
+Nodes (27): _add_batch(), adds_batch(), alnum(), apply_update(), ledger(), choice_of(), clean_row_choice(), compare() (+19 more)
 
 ### Community 79 - "form.tsx"
 Cohesion: 0.16
@@ -661,184 +638,184 @@ Cohesion: 0.10
 Nodes (19): compilerOptions, allowJs, baseUrl, esModuleInterop, incremental, isolatedModules, jsx, lib (+11 more)
 
 ### Community 83 - "zod"
-Cohesion: 0.07
-Nodes (21): ManualAttendanceFormValues, manualAttendanceSchema, LoginFormValues, loginSchema, ScheduleHData, scheduleHSchema, CreditPaymentFormData, creditPaymentSchema (+13 more)
+Cohesion: 0.05
+Nodes (31): ManualAttendanceFormValues, manualAttendanceSchema, LoginFormValues, loginSchema, ScheduleHData, scheduleHSchema, CreditPaymentFormData, creditPaymentSchema (+23 more)
 
-### Community 84 - "DocumentRevision"
-Cohesion: 0.10
-Nodes (6): AuditService, DocumentRevision, Meta, DocumentRevisionV2LegacyAdapterSerializer, Meta, UnifiedRevisionDetailView
+### Community 85 - "ErpReportService"
+Cohesion: 0.04
+Nodes (18): BaseErpReportView, ConsolidatedSalesBookExportView, ConsolidatedSalesBookView, GrossLossOnReturnExportView, GrossLossOnReturnView, GrossProfitReportExportView, GrossProfitReportView, _is_consolidated() (+10 more)
 
-### Community 85 - "reports/urls.py"
-Cohesion: 0.08
-Nodes (8): BaseErpReportView, ConsolidatedSalesBookExportView, ConsolidatedSalesBookView, GrossLossOnReturnView, GrossProfitReportExportView, GrossProfitReportView, PurchaseReturnBookView, SalesReturnBookView
+### Community 86 - "IsSuperAdmin"
+Cohesion: 0.16
+Nodes (3): ErpExcelService, PurchaseExcelTests, C.1 Marg-style ERP reports (`R/services/erp_report_service.py`, `R/services/erp_excel_service.py`, views `R/erp_views.py`)
 
 ### Community 87 - "AddToShortbook.test.tsx"
 Cohesion: 0.28
 Nodes (7): api(), calls, DISTS, INFO(), mockToast, openPopup(), wrap()
 
-### Community 88 - "formatCurrency"
-Cohesion: 0.04
-Nodes (97): CreditPage(), CustomerDetailPage(), DetailRow(), formatINR(), getInvoiceStatus(), getPeriodStart(), InvoiceHistory(), InvoiceItemsExpanded() (+89 more)
+### Community 88 - "apiClient.ts"
+Cohesion: 0.02
+Nodes (173): REFUND_MODE_LABELS, SaleReturnsPage(), CustomerDetailPage(), DetailRow(), formatINR(), getInvoiceStatus(), getPeriodStart(), InvoiceHistory() (+165 more)
 
 ### Community 89 - "OCRFlowTest"
-Cohesion: 0.08
-Nodes (9): default_storage_exists(), _fake_call(), _gemini_payload(), _jpeg(), LongOcrValuesTest, MultiPageScanTest, OCRFlowTest, ReviewFindingsTest (+1 more)
+Cohesion: 0.10
+Nodes (7): default_storage_exists(), _fake_call(), _gemini_payload(), _jpeg(), OCRFlowTest, ReviewFindingsTest, TrainingDataTest
 
-### Community 90 - "sale_update_service.py"
-Cohesion: 0.07
-Nodes (21): FamilyAccountError, resolve_bill_parties(), _add_customer_purchases(), _bill_discount_changed(), check_not_stale(), _edit_parties(), _edit_walk_in_name(), effective_revision_action() (+13 more)
+### Community 90 - "MasterProductAlias"
+Cohesion: 0.14
+Nodes (5): MasterProductAlias, Meta, Command, ScanTrainingSample, Meta
 
-### Community 91 - "D"
-Cohesion: 0.09
-Nodes (26): test_it_also_saves_once_the_batch_carries_its_real_landing_cost(), convert(), post(), quote(), saved(), test_a_half_paisa_line_is_saved_as_the_screen_showed_it(), test_a_quotation_accepts_an_unrounded_rate_and_discounts(), test_a_quotation_keeps_the_discounted_price_and_bills_it() (+18 more)
+### Community 91 - "test_gst_end_to_end.py"
+Cohesion: 0.05
+Nodes (75): bill(), line(), q2(), convert(), post(), quote(), saved(), test_a_half_paisa_line_is_saved_as_the_screen_showed_it() (+67 more)
 
-### Community 92 - "useToast"
-Cohesion: 0.03
-Nodes (141): ProductInventoryPage(), StockLedgerView(), columnHelper, GSTR1Page(), InvoiceRow, GSTR2APage(), GSTR2AWarningRow, col31 (+133 more)
+### Community 92 - "stockLedger.ts"
+Cohesion: 0.05
+Nodes (80): StockLedgerView(), BatchCardPanel(), Fact(), BatchStrip(), Props, STATE_BADGE, STATE_LABEL, BatchTrace() (+72 more)
 
-### Community 93 - "sale_update_service.py"
-Cohesion: 0.03
-Nodes (56): Command, sync_all_credit_accounts(), CreditAccount, Meta, ExpenseEntry, Meta, create_expense_entry(), create_receipt_payment() (+48 more)
+### Community 93 - "4.2 billing"
+Cohesion: 0.02
+Nodes (66): DocumentRevisionV2LegacyAdapterSerializer, Meta, convert_dict_to_camel_case(), snake_to_camel(), DraftInvoice, Meta, DraftInvoiceItem, Meta (+58 more)
 
 ### Community 94 - "django_db"
 Cohesion: 0.01
-Nodes (157): Migration, Migration, Migration, Migration, Migration, Migration, Migration, Migration (+149 more)
+Nodes (76): Migration, Migration, Migration, Migration, Migration, Migration, Migration, Migration (+68 more)
 
 ### Community 95 - ".put"
-Cohesion: 0.11
-Nodes (26): formatLedgerBalance(), getBalBadgeColor(), LedgerPicker(), MobilePurchase(), PurchaseBanners(), PurchaseDetailsSheet(), PurchaseDetailsSheetProps, describeDetails() (+18 more)
-
-### Community 98 - "cartLine.ts"
 Cohesion: 0.13
-Nodes (16): lineUpdatesFromTotals(), batch, product, renderShell(), startBill(), BAD_DISCOUNT_MESSAGE, batchStockUnits(), defaultRateFor() (+8 more)
+Nodes (25): formatLedgerBalance(), getBalBadgeColor(), LedgerPicker(), T, MobilePurchase(), PurchaseBanners(), CREDIT_DAYS, PurchaseDetailsSheet() (+17 more)
 
-### Community 99 - "AddLineSheet.tsx"
-Cohesion: 0.22
-Nodes (18): AddLineBody(), batchStockWording(), describeInBill(), formatExpiry(), hasBatchStock(), isBatchExpired(), isBatchSellable(), money() (+10 more)
+### Community 98 - "MargImportReview.tsx"
+Cohesion: 0.19
+Nodes (15): CorrectionsList(), DifferenceRows(), DifferencesPanel(), FieldChoice(), IssueList(), SizeChanges(), USE_LABELS, DEFAULT_USE (+7 more)
 
-### Community 100 - "run_job"
-Cohesion: 0.29
-Nodes (3): busy_key(), run_job(), marg_import_task()
+### Community 99 - "MainInvoiceWorkspace.tsx"
+Cohesion: 0.06
+Nodes (60): AdjustTarget, InlineRowEditor(), MainInvoiceWorkspace(), MainInvoiceWorkspaceProps, AddLineBody(), AddLineSheet(), AddLineSheetProps, batchStockWording() (+52 more)
 
-### Community 101 - "VoucherBillAdjustmentSerializer"
-Cohesion: 0.29
-Nodes (4): VoucherBillAdjustmentSerializer, Meta, VoucherLineSerializer, Meta
+### Community 100 - "suggestions.py"
+Cohesion: 0.19
+Nodes (7): _attach_defaults(), is_placeholder(), norm_key(), _rank(), suggest_values(), ProductSuggestionsView, Product field suggestions (Manufacturer and Composition)
 
-### Community 102 - "test_valuation_summary.py"
-Cohesion: 0.22
-Nodes (3): FreshnessTests, SummaryTests, ValuationBase
+### Community 101 - "ManavataA4Invoice.tsx"
+Cohesion: 0.24
+Nodes (11): abbrevMfg(), amountInWords(), billTime(), DEFAULT_CONFIG, fmtAmt(), fmtExpiry(), ManavataA4Invoice, ONES (+3 more)
 
 ### Community 103 - "@playwright/test"
 Cohesion: 0.12
 Nodes (4): RevisionHistoryPage, { test, expect }, { test, expect }, @playwright/test
 
-### Community 104 - "SaleListView"
-Cohesion: 0.12
-Nodes (10): BillRevision, Meta, SalesView, SaleListView, 10.2 How to add things (follow the existing pattern), 10. Conventions and how to add things, 11. Risks and gaps (reported only — nothing was fixed), 2. Folder structure (+2 more)
+### Community 104 - "rebuild_gst_snapshots.py"
+Cohesion: 0.21
+Nodes (6): lock_outlet_snapshots(), Command, tally(), _figures(), _same(), _Undo
 
-### Community 105 - "ExpiryFilterBar.test.tsx"
-Cohesion: 0.29
-Nodes (3): DISTRIBUTORS, setup(), DEFAULT_FILTERS
+### Community 105 - "InvoiceThermal.tsx"
+Cohesion: 0.20
+Nodes (11): BillSuccessScreenProps, InvoicePreviewModalProps, DEFAULT_RETAIL, InvoiceThermal, InvoiceThermalProps, InvoicePreviewProps, baseConfig, mockInvoice (+3 more)
 
 ### Community 106 - "test_customer_update.py"
+Cohesion: 0.24
+Nodes (16): ledger_of(), shop(), person(), put(), test_a_customer_imported_with_a_landline_number_can_still_be_edited(), test_a_family_members_edit_leaves_the_owners_ledger_and_limit_alone(), test_a_ledger_name_another_ledger_already_uses_does_not_fail_the_save(), test_a_ledger_name_typed_by_hand_in_accounts_is_left_alone() (+8 more)
+
+### Community 107 - "repair_shifted_invoice_dates.py"
 Cohesion: 0.21
-Nodes (17): ledger_of(), shop(), person(), put(), test_a_customer_imported_with_a_landline_number_can_still_be_edited(), test_a_family_members_edit_leaves_the_owners_ledger_and_limit_alone(), test_a_ledger_name_another_ledger_already_uses_does_not_fail_the_save(), test_a_ledger_name_typed_by_hand_in_accounts_is_left_alone() (+9 more)
+Nodes (4): Command, is_bug_shift(), _parse(), true_date_from_steps()
 
 ### Community 108 - "shortcuts.ts"
-Cohesion: 0.09
-Nodes (18): ACCOUNTS_SHORTCUTS, BILL_JUMPS, BILLING_SHORTCUTS, BROWSER_RESERVED, create(), CREATE_SHORTCUTS, GENERAL_SHORTCUTS, go() (+10 more)
+Cohesion: 0.10
+Nodes (17): ACCOUNTS_SHORTCUTS, BILL_JUMPS, BILLING_SHORTCUTS, BROWSER_RESERVED, create(), CREATE_SHORTCUTS, GENERAL_SHORTCUTS, go() (+9 more)
 
 ### Community 109 - "components.json"
 Cohesion: 0.13
 Nodes (14): aliases, components, utils, iconLibrary, rsc, $schema, style, tailwind (+6 more)
 
-### Community 110 - "ManavataA4Invoice.tsx"
-Cohesion: 0.06
-Nodes (44): handleClear(), handleKey(), handleSave(), abbrevMfg(), amountInWords(), billTime(), DEFAULT_CONFIG, fmtAmt() (+36 more)
+### Community 110 - "PurchaseInvoiceDocument.tsx"
+Cohesion: 0.20
+Nodes (19): dmy(), Kv(), Letterhead, money(), PURCHASE_PAPER_WIDTH_PX, PurchaseInvoiceDocument(), expiryShort(), MODE_WORDS (+11 more)
 
-### Community 111 - "Batch"
+### Community 111 - "Outlet"
 Cohesion: 0.02
-Nodes (119): analyze(), analyze(), preview_excel(), Doctor, Meta, SaleItemAuditSerializer, Meta, SalesReturnItemAuditSerializer (+111 more)
+Nodes (54): analyze(), analyze(), preview_excel(), _posted_purchases(), LedgerGroup, Meta, Staff, Meta (+46 more)
 
 ### Community 112 - "ledger_health.py"
-Cohesion: 0.12
-Nodes (38): BAR, Fig(), PurchaseLineCard(), PurchaseLineCardProps, PurchaseLineSheet(), cellInputCls(), formatStockQty(), ItemFieldError (+30 more)
+Cohesion: 0.11
+Nodes (35): BAR, Fig(), PurchaseLineCard(), PurchaseLineCardProps, cellInputCls(), ItemFieldError, normName(), Props (+27 more)
 
 ### Community 113 - "audit.ts"
-Cohesion: 0.14
-Nodes (16): AuditChange, AuditFlag, AuditFlagRef, AuditPolicy, AuditRule, AuditSummary, Category, CATEGORY_OPTIONS (+8 more)
+Cohesion: 0.07
+Nodes (65): AuditPage(), Tab, TABS, ActivityTab(), exportNow(), Labeled(), EventDetail(), Row() (+57 more)
 
-### Community 115 - "ProductPage.test.tsx"
-Cohesion: 0.15
-Nodes (9): AttendanceRecord, Meta, AttendanceCheckInView, AttendanceCheckOutView, AttendanceManualView, AttendanceMonthlyView, AttendanceMyIpView, AttendanceSummaryView (+1 more)
+### Community 115 - "attendance/views.py"
+Cohesion: 0.08
+Nodes (16): AttendanceRecord, Meta, AttendanceCheckInView, AttendanceCheckOutView, AttendanceManualView, AttendanceMonthlyView, AttendanceMyIpView, AttendanceSummaryView (+8 more)
 
 ### Community 117 - "scripts"
 Cohesion: 0.14
 Nodes (14): scripts, build, dev, lint, start, sync-api, test, test:e2e (+6 more)
 
-### Community 118 - "clean_edits"
-Cohesion: 0.40
-Nodes (3): clean_choices(), clean_edits(), _num()
+### Community 118 - "read_answers"
+Cohesion: 0.21
+Nodes (5): Command, batch_key(), _number(), read_answers(), take()
 
-### Community 119 - "ShortbookItem"
-Cohesion: 0.14
-Nodes (9): PurchaseOrderItem, Meta, ShortbookItem, Meta, low_stock_candidates(), _return_to_shortbook(), shortbook_add(), suggest_distributor() (+1 more)
+### Community 119 - "purchasePack.ts"
+Cohesion: 0.35
+Nodes (10): LARGE_PKG, leadingDigits(), MAX_PKG, packMismatches(), parsePkg(), PkgCheck, PkgNote, pkgNote() (+2 more)
 
 ### Community 120 - "GlobalModalManager.tsx"
 Cohesion: 0.10
-Nodes (9): AllOutletsView, OrganizationDetailView, OrganizationListView, OrganizationOutletListView, own_organization_or_404(), OutletSettingsView, serialize_outlet(), Switching outlets (super admin) (+1 more)
+Nodes (13): AllOutletsView, ChainDashboardView, OrganizationDetailView, OrganizationListView, OrganizationOutletListView, own_organization_or_404(), Frontend pieces, Known limits (decisions, not bugs) (+5 more)
 
-### Community 122 - "usePermissions"
-Cohesion: 0.08
-Nodes (35): MetricData, MetricWidget(), REPORT_DIRECTORY, ReportCategory, ReportsCenterPage(), ReportWidget(), ReportWidgetData, SAMPLE_METRICS (+27 more)
+### Community 122 - "access.ts"
+Cohesion: 0.21
+Nodes (11): ADMIN_ROLES, BILLING_ROLES, canonicalRole(), fallbackPermissions(), isKnownRole(), MANAGER_ROLES, permissionsOf(), ROLE_ALIASES (+3 more)
 
 ### Community 123 - "CartLineCard.tsx"
 Cohesion: 0.12
-Nodes (28): Badge(), BAR, batchFromItem(), CartLineCard(), CartLineCardProps, computeLine(), describeStock(), EXPIRY_TEXT (+20 more)
+Nodes (28): InlineRowEditorProps, Badge(), BAR, batchFromItem(), CartLineCardProps, computeLine(), describeStock(), EXPIRY_TEXT (+20 more)
 
-### Community 124 - "SuggestInput.test.tsx"
-Cohesion: 0.15
-Nodes (10): box(), cipla, comp, Host(), suggest, type(), clearSuggestionMemory(), key() (+2 more)
+### Community 124 - "billing/[id]/page.tsx"
+Cohesion: 0.36
+Nodes (8): InvoiceSkeleton(), PastInvoicePage(), INVOICE_PAPERS, InvoicePrintSheet(), Props, PaperSelect(), useInvoicePaper(), InvoicePaper
 
-### Community 125 - "react"
-Cohesion: 0.03
-Nodes (117): InvoiceSkeleton(), PastInvoicePage(), FullScreenBillingPage(), PurchaseReturnsPage(), STATUS_COLORS, DocumentRevision, RevisionDetailPage(), REFUND_MODE_LABELS (+109 more)
+### Community 125 - "billingDiscount.test.tsx"
+Cohesion: 0.07
+Nodes (34): FullScreenBillingPage(), ActiveBillsTabs(), BillSuccessScreen(), EditSaleHydrator(), get, replace, SuccessView(), invoice (+26 more)
 
-### Community 127 - "working_outlet"
-Cohesion: 0.26
-Nodes (12): last_import(), lock_reason(), rows(), stock_choose(), test_a_batch_that_looks_the_same_must_be_chosen(), test_a_new_product_is_created_with_margs_pack(), test_choices_move_the_totals_and_are_booked_as_adjustments(), test_quick_buttons_and_rows_to_change() (+4 more)
+### Community 127 - "app/layout.tsx"
+Cohesion: 0.22
+Nodes (6): metadata, RootLayout(), viewport, ErrorBoundary, Props, State
 
-### Community 128 - "ScheduleReportTab.tsx"
-Cohesion: 0.13
-Nodes (21): _billed_account_id(), check_correction_scope(), need(), RevisionNotAllowed, body(), create(), quantity_only_staff(), scope() (+13 more)
+### Community 128 - "0031_masterproduct_upper_trgm_indexes.py"
+Cohesion: 0.24
+Nodes (4): Migration, Migration, Migration, Migration
 
 ### Community 129 - "test_orientation.py"
-Cohesion: 0.10
-Nodes (22): snap_row_boxes(), _box_dims(), detect_orientation(), _engine(), locate_rows(), compact(), money_forms(), score() (+14 more)
+Cohesion: 0.14
+Nodes (17): snap_row_boxes(), _box_dims(), detect_orientation(), _engine(), locate_rows(), compact(), money_forms(), score() (+9 more)
 
 ### Community 130 - "sales-bill-mod.spec.ts"
 Cohesion: 0.14
 Nodes (5): nextConfig, path, withSerwist, manifest, root
 
 ### Community 131 - "re"
-Cohesion: 0.11
-Nodes (35): useOpenPOs(), usePurchaseEntry(), useCheckDuplicateInvoice(), useConfirmDraft(), useCreatePurchase(), useUpdatePurchase(), useStableCallback(), computePurchaseTotals() (+27 more)
+Cohesion: 0.15
+Nodes (22): useOpenPOs(), usePurchaseEntry(), useStableCallback(), computePurchaseTotals(), defaultDueStr(), FormData, isInterstateSupply(), isNearExpiry() (+14 more)
 
-### Community 133 - "PurchaseReturnTest"
-Cohesion: 0.25
-Nodes (3): DebitNoteService, test_returns(), PurchaseReturnTest
+### Community 133 - "rebuild_stock_ledger"
+Cohesion: 0.04
+Nodes (31): is_v2_write_enabled(), record_activity(), record_mutation(), record_revision(), SnapshotBuilderRegistry, DebitNoteAuditSerializer, Meta, DebitNoteItemAuditSerializer (+23 more)
 
 ### Community 134 - "AddNewProductDrawer.test.tsx"
-Cohesion: 0.13
-Nodes (10): CIPLA, comp(), create, findOption(), ODD, PARACETAMOL, pickComposition(), renderDrawer() (+2 more)
+Cohesion: 0.07
+Nodes (25): CIPLA, comp(), create, findOption(), ODD, PARACETAMOL, pickComposition(), renderDrawer() (+17 more)
 
 ### Community 135 - "inventory/page.tsx"
-Cohesion: 0.08
-Nodes (35): AttendancePage(), count, InventoryPage(), InventoryView(), StaffPage(), AccountsPage(), TABS, AttendanceSummaryTab() (+27 more)
+Cohesion: 0.04
+Nodes (64): count, InventoryPage(), InventoryView(), mockToast, EditProductModalProps, InlineEditCellProps, CardProps, count (+56 more)
 
 ### Community 137 - "api.py"
-Cohesion: 0.08
-Nodes (35): _actor_names(), apply_filters(), _d(), EditLogView, entity_ref(), _err(), event_json(), EventDetailView (+27 more)
+Cohesion: 0.07
+Nodes (26): apply_filters(), _d(), EditLogView, entity_ref(), EventDetailView, EventListView, ExportView, FilterError (+18 more)
 
 ### Community 138 - "redis"
 Cohesion: 0.17
@@ -858,55 +835,51 @@ Nodes (12): authStore (Zustand), Billing POS Screen, billingStore (Zustand), GST
 
 ### Community 143 - "5.4 reports"
 Cohesion: 0.03
-Nodes (114): AccountsLayout(), NAV_LINKS, AttendancePctBadge(), CURRENT_YEAR, formatTime12h(), MONTHS, MySummaryHero(), now (+106 more)
+Nodes (151): AccountsLayout(), NAV_LINKS, MetricData, MetricWidget(), REPORT_DIRECTORY, ReportCategory, ReportsCenterPage(), ReportWidget() (+143 more)
 
-### Community 145 - "A.7 attendance (`attendance/urls.py`, prefix `/api/v1/attendance/`; all DRF `IsAuthenticated` unless noted)"
-Cohesion: 0.23
-Nodes (4): get_client_ip(), serialize_attendance_record(), validate_attendance_security(), A.7 attendance (`attendance/urls.py`, prefix `/api/v1/attendance/`; all DRF `IsAuthenticated` unless noted)
+### Community 146 - "run.py"
+Cohesion: 0.05
+Nodes (33): Command, others_fingerprint(), outlet_stock_fingerprint(), apply_edits(), books_now(), busy_key(), carry_choices(), check_daybook() (+25 more)
 
-### Community 146 - "re"
-Cohesion: 0.03
-Nodes (38): apply_edits(), carry_choices(), check_daybook(), check_master(), check_texts(), expire_stale(), _f(), gz() (+30 more)
-
-### Community 147 - "test_gst_rate_never_blocks.py"
-Cohesion: 0.16
-Nodes (10): line(), make_world(), q2(), test_40_percent_is_a_known_standard_rate(), test_a_40_percent_product_in_stock_can_be_sold(), test_an_impossible_rate_is_still_refused(), test_no_rate_is_refused_for_not_being_a_current_slab(), with_rate() (+2 more)
-
-### Community 148 - "auditApi.ts"
-Cohesion: 0.21
-Nodes (17): AuditPage(), Tab, TABS, ago(), AuditEvent, EventPage, fetchEditLog(), fetchEvent() (+9 more)
+### Community 147 - "test_cost_floor_one_rule.py"
+Cohesion: 0.05
+Nodes (25): Command, seed_outlet_ledgers(), make_test_outlet(), bill(), stock(), test_a_discount_that_really_goes_below_cost_is_refused_in_plain_words_and_nothing_is_sold(), test_a_total_that_simply_does_not_match_its_lines_is_still_blocked(), test_it_also_saves_once_the_batch_carries_its_real_landing_cost() (+17 more)
 
 ### Community 149 - "billingMarginUtils.ts"
-Cohesion: 0.18
-Nodes (6): _invoice(), _note(), PurchaseBookServiceTests, PurchaseReportRouteTests, PurchaseReturnBookServiceTests, _qs()
+Cohesion: 0.24
+Nodes (5): _invoice(), _note(), PurchaseBookServiceTests, PurchaseReturnBookServiceTests, _qs()
 
-### Community 152 - "purchases/views.py"
-Cohesion: 0.03
-Nodes (35): CanAccessPurchases, CanCreatePurchases, CanEditPurchaseInvoice, return_rates(), PurchaseOrderListView, OverpaymentError, CheckPurchaseInvoiceView, PaymentListCreateView (+27 more)
+### Community 151 - "ManavataA4Layout.test.tsx"
+Cohesion: 0.25
+Nodes (4): item, row(), serverDefault, totals()
 
-### Community 153 - "AddNewProductDrawer.test.tsx"
-Cohesion: 0.12
-Nodes (8): make_cache_key(), split_gst(), 9.4 Reports logic map, 9. Dependency map and "change X → also check Y", A.1 `/api/v1/reports/...` (R/urls.py), C.4 Other reports in `R/views.py`, C.5 Cache usage, C.6 Management commands (reports)
+### Community 152 - "po_views.py"
+Cohesion: 0.02
+Nodes (127): CanAccessPurchases, CanCancelPurchaseOrders, CanCreatePurchases, CanEditPurchaseInvoice, CanSendPurchaseOrders, MethodPermissionMixin, return_rates(), Command (+119 more)
+
+### Community 153 - "Permission"
+Cohesion: 0.31
+Nodes (8): PermissionGateProps, ShortcutDef, Permission, canAccessPath(), matches(), requiredPermissionFor(), ROUTE_RULES, RouteRule
 
 ### Community 155 - "staffPermissions.ts"
 Cohesion: 0.13
-Nodes (18): ASSIGNABLE_ROLES, AssignableRole, buildStaffPayload(), customisedFlags(), defaultFormValues(), FLAG_FANOUT, FLAG_SOURCES, FlagValues (+10 more)
+Nodes (19): ASSIGNABLE_ROLES, AssignableRole, buildStaffPayload(), customisedFlags(), defaultFormValues(), FLAG_FANOUT, FLAG_SOURCES, flags() (+11 more)
 
 ### Community 156 - "ProductPage.test.tsx"
 Cohesion: 0.18
 Nodes (9): batch(), getDetail, inDays(), mockAllowed, mockRouter, mockToast, product(), renderPage() (+1 more)
 
-### Community 157 - "3. Screens"
-Cohesion: 0.20
-Nodes (10): 5.4 reports, DailyCashReport (models.py:207, table `reports_dailycashreport`), DeferredITCEntry (models.py:134, table `reports_deferreditcentry`), FixedMonthlyExpense (models.py:176, table `reports_fixedmonthlyexpense`), GSTExportAudit (models.py:156, table `reports_gstexportaudit`), GSTR2BData (models.py:68, table `reports_gstr2bdata`), GSTR2BImportJob (models.py:46, table `reports_gstr2bimportjob`), GSTTransactionSnapshot (models.py:6, table `reports_gsttransactionsnapshot`) (+2 more)
-
 ### Community 159 - "Batch-wise tracking: how other software does it, where MediFlow stands, and how to get the best of both"
-Cohesion: 0.08
-Nodes (23): 1. The short version, 2. What is wrong with the page in your screenshot, 2a. What you see (layout), 2b. What the data says (read-only queries on the dev database), 3. How other software handles batch tracking, 4. What they all share, 5. Scorecard, 6. Best of both: what to build, front to back (+15 more)
+Cohesion: 0.11
+Nodes (17): 1. The short version, 2. What is wrong with the page in your screenshot, 2a. What you see (layout), 2b. What the data says (read-only queries on the dev database), 3. How other software handles batch tracking, 4. What they all share, 5. Scorecard, 7. Caveats (+9 more)
 
 ### Community 160 - "test_marg_import_screen.py"
-Cohesion: 0.15
-Nodes (33): apply(), catalogue(), choose(), daybook_xml(), master_xml(), same_figures(), stock_sheet(), test_a_daybook_with_fewer_bills_needs_a_yes() (+25 more)
+Cohesion: 0.11
+Nodes (46): apply(), catalogue(), choose(), daybook_xml(), master_xml(), rows(), same_figures(), shop() (+38 more)
+
+### Community 161 - "MargStockUpdate"
+Cohesion: 0.43
+Nodes (7): History(), PreviewPanel(), RunPanel(), Done(), MargStockUpdate(), formatDay(), isRunning()
 
 ### Community 162 - "manifest.json"
 Cohesion: 0.20
@@ -914,7 +887,7 @@ Nodes (9): background_color, description, display, icons, name, orientation, sho
 
 ### Community 164 - "payloadBuilders.ts"
 Cohesion: 0.08
-Nodes (31): handleSave(), handleSave(), bill(), line(), rowsOf(), SERVER_LINE_FLOORS, check(), paise() (+23 more)
+Nodes (41): handleSave(), handleSave(), lineUpdatesFromTotals(), billedQtyOf(), calculateLineMargin(), calculateTotalMargin(), costFloorOf(), distributeSmartDiscounts() (+33 more)
 
 ### Community 165 - "postgres"
 Cohesion: 0.20
@@ -933,48 +906,56 @@ Cohesion: 0.27
 Nodes (10): Phase B2 GST Dashboard UI MVP Design, GSTR-1/3B JSON and Reconciliation CSV Export, GST Dashboard API Contracts (periods, summary, reconciliation, export), GSTDashboard component tree, ReconciliationWidget and Deferred ITC, ValidationPanel and validation badge states, Date-Range Filtering and GSTR3BValidator period synthesis, GST Dashboard MVP README (+2 more)
 
 ### Community 169 - "WebcamCapture"
-Cohesion: 0.35
-Nodes (9): _names(), test_discontinued_products_are_never_returned_even_by_fuzzy_match(), test_every_word_must_match_so_extra_words_narrow_the_results(), test_gibberish_does_not_surface_unrelated_products(), test_names_starting_with_the_query_rank_before_other_matches(), test_search_context_expiry(), test_search_matches_composition_and_manufacturer(), test_search_typo_tolerance() (+1 more)
+Cohesion: 0.27
+Nodes (11): api_client(), _names(), setup_data(), test_discontinued_products_are_never_returned_even_by_fuzzy_match(), test_every_word_must_match_so_extra_words_narrow_the_results(), test_gibberish_does_not_surface_unrelated_products(), test_names_starting_with_the_query_rank_before_other_matches(), test_search_context_expiry() (+3 more)
 
 ### Community 170 - "Ledger"
-Cohesion: 0.04
-Nodes (68): AccountsConfig, CreditNote, Meta, CreditNoteItem, Meta, DebitNote, Meta, Ledger (+60 more)
+Cohesion: 0.02
+Nodes (89): AccountsConfig, atomic_debit_note_update(), _recompute_invoice_outstanding(), reverse_journal(), Command, CreditNote, Meta, CreditNoteItem (+81 more)
 
-### Community 171 - "test_gst_end_to_end.py"
-Cohesion: 0.15
-Nodes (39): bill(), bought_without_gstin(), credit_warnings(), give_back(), journal_total(), purchase(), sell(), summary() (+31 more)
+### Community 171 - "drawer.tsx"
+Cohesion: 0.33
+Nodes (6): DrawerContent, DrawerDescription, DrawerFooter(), DrawerHeader(), DrawerOverlay, DrawerTitle
 
-### Community 173 - "PurchaseOrdersList.tsx"
-Cohesion: 0.08
-Nodes (50): PurchasesPage(), TAB_VALUES, tabs, ProductSearchDropdown(), NewPurchaseOrderModal(), CHIPS, Empty(), ListSkeleton() (+42 more)
+### Community 172 - "clean_units.py"
+Cohesion: 0.48
+Nodes (5): extract_brand(), infer_from_name(), main(), resolve_unit(), web_search_unit()
 
 ### Community 174 - "clean_units.py"
 Cohesion: 0.60
 Nodes (5): focusTarget(), orderedBillIds(), runShortcutCommand(), ShortcutCommandContext, stepBill()
 
-### Community 177 - "accounts/admin.py"
-Cohesion: 0.15
-Nodes (6): CustomerAdmin, PostDatedChequeAdmin, StaffAdmin, PostDatedCheque, Meta, process_pdc_bounced()
+### Community 176 - "printColumns.ts"
+Cohesion: 0.33
+Nodes (4): A4_RETAIL_COLUMNS, A4_WHOLESALE_COLUMNS, a4Columns(), Column
+
+### Community 177 - "StaffAdmin"
+Cohesion: 0.29
+Nodes (3): CustomerAdmin, PostDatedChequeAdmin, StaffAdmin
 
 ### Community 179 - "build_plan"
-Cohesion: 0.07
-Nodes (30): build_plan(), _choose(), score(), _diff(), gst_text(), Issue, mrp_text(), _pack_of() (+22 more)
+Cohesion: 0.05
+Nodes (37): StockRow, Answers, BatchPlan, build_plan(), Choices, _choose(), score(), _diff() (+29 more)
 
 ### Community 180 - "GlobalShortcuts.tsx"
 Cohesion: 0.10
-Nodes (40): consume(), GlobalShortcuts(), HELP_STEP, isModalOpen(), Kbd(), Keys(), ShortcutHelpModal(), ShortcutHelpModalProps (+32 more)
+Nodes (35): consume(), GlobalShortcuts(), HELP_STEP, isModalOpen(), Kbd(), OPEN_SHORTCUT_HELP_EVENT, SHORTCUT_EVENT, canonKey() (+27 more)
+
+### Community 181 - "Doctor"
+Cohesion: 0.07
+Nodes (9): Doctor, Meta, CustomerCreateUpdateSerializer, Meta, CustomerSerializer, Meta, DoctorSerializer, Meta (+1 more)
 
 ### Community 183 - "TestSaleModificationOptionsView"
-Cohesion: 0.31
+Cohesion: 0.27
 Nodes (5): ReportsConfig, connect(), _deleted(), _drop(), _saved()
 
 ### Community 184 - "training_data.py"
-Cohesion: 0.10
-Nodes (14): Command, ScanTrainingSample, Meta, ocr_raw_data(), ai_items(), compress_for_training(), confirmed_items(), _copy_training_images() (+6 more)
+Cohesion: 0.16
+Nodes (11): ocr_raw_data(), ai_items(), compress_for_training(), confirmed_items(), _copy_training_images(), _day(), diff(), keep_training_images() (+3 more)
 
-### Community 186 - "Outlet"
-Cohesion: 0.02
-Nodes (127): haversine_distance(), CoreConfig, Command, default_print_settings_retail(), default_print_settings_wholesale(), GstTaxpayerAuth, Meta, Outlet (+119 more)
+### Community 186 - "GSTTransactionSnapshot"
+Cohesion: 0.05
+Nodes (37): CanExportGST, GSTR3BValidationConfig, run_advisory_reconciliation(), generate_checksum(), get_current_outlet(), GSTExportView, GSTPeriodsView, GSTReconciliationView (+29 more)
 
 ### Community 187 - "signals.py"
 Cohesion: 0.29
@@ -992,29 +973,25 @@ Nodes (9): external, name, external, name, volumes, media_files, postgres_data, 
 Cohesion: 0.25
 Nodes (9): Phase 2 GST Snapshot Mapping Rules, Phase 2 GST Snapshot Source Map, Customer (accounts.Customer), Distributor (purchases.Distributor), GSTTransactionSnapshot model (apps/reports/models.py), Outlet (core.Outlet), PurchaseItem (purchases), SaleItem (billing) (+1 more)
 
-### Community 192 - "KioskMode"
-Cohesion: 0.22
-Nodes (10): KioskMode(), appendDigit(), captureAndProceed(), performAction(), processPin(), skipPhoto(), triggerShake(), WebcamCapture() (+2 more)
+### Community 192 - "WebcamCapture"
+Cohesion: 0.67
+Nodes (3): WebcamCapture(), react-webcam@^7.2.0, react-webcam
 
-### Community 194 - "Customer"
-Cohesion: 0.05
-Nodes (19): attach_member(), create_family_account(), debtors_group(), detach_member(), ensure_customer_ledger(), has_family(), _owns_money(), Command (+11 more)
+### Community 194 - "payment_services.py"
+Cohesion: 0.09
+Nodes (13): ExpenseEntry, Meta, ReceiptAllocation, Meta, create_expense_entry(), create_receipt_payment(), ExpenseServiceError, generate_return_number() (+5 more)
 
 ### Community 198 - "TestBatchSchema"
 Cohesion: 0.14
-Nodes (9): _canonical_pack_type(), fix_batch_pack_type(), Migration, Keeping the two copies in step, Pack size, unit and type (and selling loose), The model, The rule (one place), Validation on every write (+1 more)
-
-### Community 200 - "serialize_detail"
-Cohesion: 0.26
-Nodes (4): allowed_actions(), _get_po(), PurchaseOrderDetailView, serialize_detail()
+Nodes (10): _canonical_pack_type(), fix_batch_pack_type(), Migration, TestBatchSchema, Keeping the two copies in step, Pack size, unit and type (and selling loose), The model, The rule (one place) (+2 more)
 
 ### Community 201 - "LoginPage"
-Cohesion: 0.19
-Nodes (17): cleanNumber(), NumField(), NumFieldProps, Host(), Section(), TextField(), Field(), FieldContent() (+9 more)
+Cohesion: 0.21
+Nodes (17): cleanNumber(), NumField(), NumFieldProps, Host(), PurchaseLineSheet(), TextField(), formatStockQty(), Field() (+9 more)
 
 ### Community 203 - "inventory/views.py"
 Cohesion: 0.02
-Nodes (81): AccessControlBase, EffectivePermissionsMatchTheApi, PermissionMatrixFixtureTests, get_landing_cost_for_batch(), get_pharmacy_settings(), Command, build_permission_matrix(), _User (+73 more)
+Nodes (104): bump_inventory_cache(), inventory_cache_version(), _key(), confirms_identity(), open_if_missing(), recompute_running(), AssignSupplierView, BatchTraceView (+96 more)
 
 ### Community 204 - "backend"
 Cohesion: 0.25
@@ -1045,24 +1022,24 @@ Cohesion: 0.40
 Nodes (3): axios@^1.13.6, axios, axios
 
 ### Community 214 - "ref_testing_library_react"
-Cohesion: 0.03
-Nodes (20): mockLedgers, DATA, family, open(), solo, item, props, owner (+12 more)
+Cohesion: 0.02
+Nodes (50): calls, data, refetch, mockLedgers, abdul, mockCustomerQuery, DATA, family (+42 more)
 
 ### Community 216 - "SalesReturnAuditSerializer"
 Cohesion: 0.50
 Nodes (3): tailwindcss@3.4.1, config, tailwindcss
 
-### Community 217 - "ProductSearchResult"
-Cohesion: 0.23
-Nodes (12): AdjustTarget, AddLineSheetProps, SearchResultRowProps, BatchBreakdownProps, Row, ProductSearchDropdownProps, StockTableProps, Props (+4 more)
+### Community 219 - "handleSave"
+Cohesion: 0.50
+Nodes (4): handleClear(), handleKey(), handleSave(), lines()
 
-### Community 219 - "QuotationListCreateView"
-Cohesion: 0.09
-Nodes (11): convert_dict_to_camel_case(), snake_to_camel(), _customer_of_ledger(), _fit_decimals(), QuotationDetailView, QuotationListCreateView, _retail_prices(), QuotationSerializer (+3 more)
+### Community 220 - "scheduleTypes.ts"
+Cohesion: 0.50
+Nodes (3): PRESCRIPTION_REQUIRED_SCHEDULES, SCHEDULE_MARKERS, STRICT_CONTROLLED_SCHEDULES
 
-### Community 220 - "allowsLoose"
-Cohesion: 0.20
-Nodes (10): allowsLoose(), LOOSE_PACK_TYPES, PackLike, 3.1 Bill (home), 3.2 Search view (full screen), 3.3 Line editor (bottom sheet), 3.4 Totals sheet (tap the bottom bar's total), 3.6 Success (full screen) (+2 more)
+### Community 222 - "MobileSearch.test.tsx"
+Cohesion: 0.04
+Nodes (22): batch(), original, product(), setup(), sub, subOther, renderCard(), seed() (+14 more)
 
 ### Community 223 - "Calculator.tsx"
 Cohesion: 0.33
@@ -1072,41 +1049,25 @@ Nodes (6): BtnType, BUTTONS, CalcButton, CalculatorProps, CalculatorWidget(), sa
 Cohesion: 0.29
 Nodes (7): command, container_name, env_file, networks, restart, volumes, celery
 
-### Community 226 - "settingsStore.outlet.test.ts"
-Cohesion: 0.33
-Nodes (3): AgingBucket, CreditAging, TODAY
-
-### Community 229 - "DraftInvoiceItem"
-Cohesion: 0.33
-Nodes (4): DraftInvoiceItem, Meta, DraftInvoiceItemSerializer, Meta
-
-### Community 230 - "SettingsTab.tsx"
-Cohesion: 0.46
-Nodes (7): iso(), RuleRow(), SettingsTab(), report(), paramLabel(), downloadEditLog(), savePolicy()
-
 ### Community 231 - "Command"
-Cohesion: 0.15
-Nodes (13): show(), first(), Host(), search, EntryHarness(), goodLine(), makeEntry(), out (+5 more)
+Cohesion: 0.18
+Nodes (11): show(), Host(), search, EntryHarness(), goodLine(), makeEntry(), out, emptyItem() (+3 more)
 
 ### Community 232 - "6.2 Key components"
-Cohesion: 0.25
-Nodes (8): 6.1 Pages & routes, 6.2 Key components, 6.4 Types & schemas, 6. Frontend (`apps/frontend`), A.0 Route guards and layouts, B.3 `components/reports/`, B.4 `components/accounts/`, E.2 Zod schemas
+Cohesion: 0.22
+Nodes (9): 6.1 Pages & routes, 6.2 Key components, 6.4 Types & schemas, 6. Frontend (`apps/frontend`), A.0 Route guards and layouts, B.1 `components/billing/` (POS), B.3 `components/reports/`, B.4 `components/accounts/` (+1 more)
 
 ### Community 233 - "gst_snapshot_service.py"
-Cohesion: 0.06
-Nodes (40): return_tax_lines(), sold_units(), bill_is_interstate(), code_from_gstin(), code_from_state(), decide_supply(), ledgers(), linked() (+32 more)
+Cohesion: 0.04
+Nodes (42): SalesReturnAuditSerializer, Meta, SalesReturnItemAuditSerializer, Meta, SalesReturn, Meta, SalesReturnItem, Meta (+34 more)
+
+### Community 235 - "ReceiptEntry"
+Cohesion: 0.15
+Nodes (4): AuditConfig, BillingConfig, ReceiptEntry, Meta
 
 ### Community 236 - "TestCase"
 Cohesion: 0.13
 Nodes (13): AuditJWTAuthentication, 4.4 reports (+ `/api/v1/gst/` routes owned by reports), 7.1 Backend / infra variables, 7.2 Frontend env & build config, 7.3 Django settings highlights, 7. Config and environment (names only — no secret values), D.1 Environment variables (names only), D.2 Config (+5 more)
-
-### Community 237 - ".is_irn_cancelable"
-Cohesion: 0.36
-Nodes (3): calculate_line_item(), resolve_unit_rate(), TaxCalculatorService
-
-### Community 238 - "line_insights"
-Cohesion: 0.10
-Nodes (16): POSequence, Meta, line_insights(), on_order_map(), on_order_qty(), pack_label(), PublicPurchaseOrderView, _serialize_shortbook() (+8 more)
 
 ### Community 240 - "Any"
 Cohesion: 0.20
@@ -1129,176 +1090,140 @@ Cohesion: 0.33
 Nodes (6): Customer model, Auto Invoice Numbering (INV-YYYY-NNNNNN), SaleInvoice / SaleItem, Schedule H Blocking Validation, ScheduleHRegister, Schedule H/H1/X/Narcotic Handling (ScheduleHModal)
 
 ### Community 245 - "C.4 `lib/apiClient.ts` (2228 L) — the single typed API facade"
-Cohesion: 0.22
-Nodes (8): API, Deployment, Editing a customer (what must stay true), Family accounts (shared mobile number + shared credit), Model, Retail only, Rules (enforced by the server, `apps/accounts/family_accounts.py`), Screens
-
-### Community 247 - "po_services.py"
-Cohesion: 0.10
-Nodes (26): PurchaseOrder, Meta, _close(), create_po(), create_pos_from_shortbook(), delete_draft(), duplicate_po(), ensure_share_token() (+18 more)
-
-### Community 248 - "django_db"
-Cohesion: 0.29
-Nodes (3): test_auditability_fields(), test_ledger_parity_after_adjustment(), test_ledger_parity_after_sale()
+Cohesion: 0.14
+Nodes (13): customerBody(), handle401(), isChromium(), toIST(), API, Deployment, Editing a customer (what must stay true), Family accounts (shared mobile number + shared credit) (+5 more)
 
 ### Community 250 - "settingsStore.outlet.test.ts"
 Cohesion: 0.83
 Nodes (3): bucket(), legacyBucket(), saved()
 
-### Community 251 - "AuditContextPermission"
-Cohesion: 0.20
-Nodes (8): AuditContextPermission, 5.1 accounts / attendance / audit / core, 5.3 inventory & purchases, 5. Data models, B1. inventory/models.py, B2. purchases/models.py, B.2 attendance (`attendance/models.py`), B.3 audit (`audit/models.py`)
-
 ### Community 252 - "TestCase"
-Cohesion: 0.22
-Nodes (8): Customers, families and shared credit, Deploying to production, Expiry Manager, graphify, Mobile layout, Pack size, unit and type, Project map (read first), UI consistency
-
-### Community 253 - "ActivityTab"
-Cohesion: 0.38
-Nodes (7): ActivityTab(), exportNow(), Labeled(), activeFilterCount(), eventParams(), download(), downloadAuditExport()
-
-### Community 255 - "MobileNav.test.tsx"
-Cohesion: 0.29
-Nodes (4): mockLogout, mockPush, mockReplace, setup()
+Cohesion: 0.20
+Nodes (9): Customers, families and shared credit, Deploying to production, Expiry Manager, graphify, Mobile layout, Pack size, unit and type, Project map (read first), UI consistency (+1 more)
 
 ### Community 256 - "accounts/views.py"
 Cohesion: 0.02
-Nodes (67): DashboardService, _live_sales(), _posted_purchases(), account_ledger(), account_people(), sync_customer_ledger(), RegularMedicine, Meta (+59 more)
-
-### Community 257 - "LedgerStatementPage.test.tsx"
-Cohesion: 0.40
-Nodes (4): get, mockSearch, statement(), tx()
+Nodes (77): DashboardService, _live_sales(), account_ledger(), account_people(), attach_member(), create_family_account(), debtors_group(), detach_member() (+69 more)
 
 ### Community 258 - "test-api.js"
 Cohesion: 0.40
 Nodes (3): http, options, req
 
 ### Community 259 - "xlsx_helpers.py"
-Cohesion: 0.06
-Nodes (30): build_workbook(), build_workbook(), build_workbook(), packs_words(), _s(), signed_words(), Command, Answers (+22 more)
+Cohesion: 0.08
+Nodes (26): _actor_names(), _err(), event_json(), _flags_by_event(), _people_rows(), scoped_events(), build_workbook(), build_workbook() (+18 more)
 
 ### Community 260 - "build"
 Cohesion: 0.60
 Nodes (5): build, context, dockerfile, build, build
-
-### Community 261 - "payload"
-Cohesion: 0.40
-Nodes (6): add(), draftOf(), linesSum(), payload(), store(), totals()
 
 ### Community 262 - "constants/package.json"
 Cohesion: 0.40
 Nodes (4): exports, main, name, version
 
 ### Community 263 - "PurchasesHub.test.tsx"
-Cohesion: 0.33
-Nodes (3): mockToast, params, replace
-
-### Community 267 - "test_stock_out_sale"
-Cohesion: 0.30
-Nodes (3): api_client(), test_manual_adjustment(), test_stock_out_sale()
+Cohesion: 0.29
+Nodes (4): SHORTCUTS, mockToast, params, replace
 
 ### Community 269 - ".get"
 Cohesion: 0.15
 Nodes (7): build_group_data(), ledger_closing(), classify_balance_sheet_group(), get_descendant_group_ids(), build_group_block(), group_total(), ledger_rows_for_group()
 
 ### Community 271 - "NewPurchaseFormUX.test.tsx"
-Cohesion: 0.08
-Nodes (20): handleSave(), createPurchase, mockToast, phone(), updatePurchase, NewPurchaseForm(), draftItem(), iso() (+12 more)
+Cohesion: 0.07
+Nodes (24): handleSave(), createPurchase, mockToast, phone(), updatePurchase, NewPurchaseForm(), draftItem(), iso() (+16 more)
 
 ### Community 272 - "PartnerSerializer"
-Cohesion: 0.17
-Nodes (6): PartnerShareHistory, Meta, PartnerDetailView, PartnerListCreateView, PartnerSerializer, Meta
+Cohesion: 0.12
+Nodes (9): Partner, Meta, PartnerShareHistory, Meta, PartnerDetailView, PartnerListCreateView, PartnerSerializer, Meta (+1 more)
 
-### Community 273 - "utils.ts"
-Cohesion: 0.02
-Nodes (190): CreateLedgerModalProps, LedgerPickerProps, Props, BillDiscountShortfall(), BillingFor(), clean(), Props, BillingHeaderStrip() (+182 more)
+### Community 273 - "SheetShell"
+Cohesion: 0.07
+Nodes (59): BarcodeScanner(), BillingForSheet(), billingForState(), clean(), inr(), Props, relationOf(), BillsSheet() (+51 more)
 
 ### Community 274 - "MediFlow (MDF) — Production Deployment Guide"
 Cohesion: 0.10
 Nodes (20): 1. Server layout (the facts that matter), 2. The server config is intentionally different from git — preserve it, 3. How to connect (no `sshpass` on the dev machine), 4. Deployment procedure (what was done on 2026-11-03), 4b. Extra pre-deploy checks for the access-control release (login + roles), 5. Things a future deploy should watch for, 6. Rollback, Docker volumes (hold ALL real data — never delete) (+12 more)
+
+### Community 278 - "useBillingStore"
+Cohesion: 0.08
+Nodes (36): TransactionStrip(), CustomerFormProps, useAutosaveDraft(), useLoadDrafts(), useSaveBill(), salesApi, billCustomerFromLedger(), editedMember() (+28 more)
 
 ### Community 284 - "1.1 Run, build, test"
 Cohesion: 0.25
 Nodes (8): 1.1 Run, build, test, 1. Overview, F.1 Whole stack (Docker), F.2 Backend without Docker, F.3 Frontend, F.4 Tests (backend), F.5 CI (`.github/workflows/playwright.yml`, name "Playwright Tests"), F.6 Celery schedule
 
 ### Community 285 - ".post"
-Cohesion: 0.10
-Nodes (17): _same_organization(), user_can_access_outlet(), unpack(), _bad(), _busy(), _kept(), MargImportDifferencesView, MargImportView (+9 more)
+Cohesion: 0.08
+Nodes (16): _same_organization(), user_can_access_outlet(), _digest(), FailureLimiter, _bad(), _busy(), clean_choices(), clean_edits() (+8 more)
 
 ### Community 289 - "files.py"
-Cohesion: 0.10
-Nodes (33): clean_xml(), company_key(), company_of(), _dec(), MargFileError, MargGroup, MargItem, MargItemLine (+25 more)
+Cohesion: 0.08
+Nodes (37): clean_xml(), company_key(), company_of(), _dec(), MargFileError, MargGroup, MargItem, MargItemLine (+29 more)
 
 ### Community 292 - "types/package.json"
 Cohesion: 0.50
 Nodes (3): main, name, version
 
-### Community 298 - "expire_overdue"
-Cohesion: 0.15
-Nodes (8): Command, expire_overdue(), _filtered(), _page_args(), _paginate(), PurchaseOrderItemsView, _shortbook_filtered(), ShortbookListView
-
 ### Community 301 - "3. Design"
-Cohesion: 0.11
-Nodes (17): flags(), 1. What the research says, 2. What you will get, 3.1 One store, one vocabulary, 3.2 What gets tracked (by risk), 3.3 Suspicious behaviour (explainable rules, no black box), 3.4 Screens, 3.5 Integrity and retention (+9 more)
+Cohesion: 0.12
+Nodes (16): 1. What the research says, 2. What you will get, 3.1 One store, one vocabulary, 3.2 What gets tracked (by risk), 3.3 Suspicious behaviour (explainable rules, no black box), 3.4 Screens, 3.5 Integrity and retention, 3.6 Fixes folded in (from the report) (+8 more)
 
 ### Community 307 - "GlobalModalManager.tsx"
-Cohesion: 0.20
-Nodes (16): AddOutletModal, BillAdjustmentModal, BulkReminderModal, CreateDoctorModal, CreateLedgerModal, GlobalModalManager(), ManualAttendanceModal, StaffFormModal (+8 more)
+Cohesion: 0.25
+Nodes (12): AddOutletModal, BillAdjustmentModal, BulkReminderModal, CreateDoctorModal, CreateLedgerModal, GlobalModalManager(), ManualAttendanceModal, StaffFormModal (+4 more)
 
-### Community 310 - "gstState.ts"
-Cohesion: 0.17
-Nodes (13): BY_NAME, codeFromGstin(), codeFromState(), isInterstate(), norm(), Party, Shop, VALID (+5 more)
+### Community 310 - "RightBillingRail.tsx"
+Cohesion: 0.05
+Nodes (38): BillDiscountShortfall(), isTextEntry(), SummaryBarProps, useKeyboardOpen(), RightBillingRail(), BY_NAME, codeFromGstin(), codeFromState() (+30 more)
 
 ### Community 317 - "scan_cleanup.py"
-Cohesion: 0.07
-Nodes (20): Command, PurchaseInvoicePage, Meta, cleanup_scan_photos(), delete_stored_file(), draft_auto_delete_at(), draft_ttl_days(), maybe_cleanup_scan_photos() (+12 more)
+Cohesion: 0.06
+Nodes (23): Command, _calculate_confidence(), _outlet_identity(), process_invoice_image(), cleanup_scan_photos(), delete_stored_file(), draft_auto_delete_at(), draft_ttl_days() (+15 more)
 
 ### Community 318 - "debouncedStorage.ts"
-Cohesion: 0.16
-Nodes (11): ErrorBoundary, Props, State, addExitListeners(), createDebouncedJSONStorage(), discardPendingStorageWrites(), flushAll(), flushPendingStorageWrites() (+3 more)
+Cohesion: 0.24
+Nodes (8): addExitListeners(), createDebouncedJSONStorage(), discardPendingStorageWrites(), flushAll(), flushPendingStorageWrites(), pendingDiscards, pendingFlushes, 8.3 Speed rules for the billing screen (both layouts)
 
 ### Community 325 - "Command"
-Cohesion: 0.36
+Cohesion: 0.31
 Nodes (3): Command, _mask_gstin(), _mask_phone()
-
-### Community 328 - "payloadSchemas.ts"
-Cohesion: 0.18
-Nodes (10): PurchasePayload, PurchasePayloadSchema, ReturnPayload, ReturnPayloadSchema, SalePayload, SalePayloadSchema, ScheduleHPayload, ScheduleHPayloadSchema (+2 more)
 
 ### Community 336 - "PurchaseDetailModal.test.tsx"
 Cohesion: 0.25
 Nodes (4): invoice(), item(), push, setup()
 
 ### Community 377 - ".as_user"
-Cohesion: 0.04
-Nodes (8): LegacyCustomRoleTests, LoginTests, make_staff(), MergedViewPermissionTests, OutletIsolationTests, PinTests, UnprotectedWriteEndpointTests, SwitchOutletTests
+Cohesion: 0.10
+Nodes (3): MergedViewPermissionTests, OutletIsolationTests, UnprotectedWriteEndpointTests
 
 ### Community 422 - "ScanRowStrip.tsx"
 Cohesion: 0.52
 Nodes (5): rowStripStyle(), ScanRowBox, ScanRowStrip(), STRIP_CONTEXT, stripWindow()
 
-### Community 438 - "LedgerEntry"
-Cohesion: 0.06
-Nodes (14): LedgerEntry, Meta, make_test_staff(), QuotationAPITestCase, test_missing_customer_credit_sale(), test_out_of_stock_boundary(), test_box_of_countable_units_allows_loose(), test_credit_sale_partial_payment() (+6 more)
+### Community 438 - "SaleItem"
+Cohesion: 0.03
+Nodes (47): Command, sync_all_credit_accounts(), BillRevision, Meta, LedgerEntry, Meta, SaleItem, Meta (+39 more)
 
 ## Knowledge Gaps
 - **49 isolated node(s):** `DJANGO_SETTINGS_MODULE`, `next/core-web-vitals`, `BF-002 Edit Sale Bill`, `API integrity invariants (select_for_update, atomic, tenant isolation)`, `GST calculation invariants (intra/inter-state split, rounding)` (+44 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 3655 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **162 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 3656 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **165 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `9.1 Module dependency overview` connect `Batch` to `accounts/views.py`, `MargMigrationView`, `JournalEntry`, `atomic_sale_save`, `check_outlet_access`, `Staff`, `frontend/types/index.ts`, `TestCase`, `AddNewProductDrawer.test.tsx`, `Outlet`, `sale_update_service.py`?**
-  _High betweenness centrality (0.075) - this node is a cross-community bridge._
+- **Why does `Outlet` connect `Outlet` to `accounts/views.py`, `billing/views.py`, `django_urls`, `books.py`, `rebuild_stock_ledger`, `api.py`, `atomic_purchase_save`, `policy.py`, `PartnerSerializer`, `run.py`, `test_cost_floor_one_rule.py`, `po_views.py`, `ActivityEventLegacyAdapterSerializer`, `SaleReturnModTests`, `gst/views.py`, `expiry.py`, `log_activity`, `JournalEntry`, `check_outlet_access`, `C.3 GST suite (snapshot driven)`, `reports/views.py`, `_str`, `WebcamCapture`, `Ledger`, `GlobalNavigation.tsx`, `0012_migrate_pack_sizes.py`, `report.py`, `build_plan`, `MasterProductFactory`, `SaleItem`, `GSTTransactionSnapshot`, `scan_cleanup.py`, `get_latest_log`, `payment_services.py`, `Command`, `TestBatchSchema`, `os`, `SaleInvoice`, `inventory/views.py`, `marg_import_views.py`, `ActivityLogAdmin`, `ErpReportService`, `IsSuperAdmin`, `OCRFlowTest`, `4.2 billing`, `PacketBTests`, `rebuild_gst_snapshots.py`, `gst_snapshot_service.py`, `attendance/views.py`, `.test_batch_pre_locking_uses_sorted_bulk_query`, `read_answers`, `GlobalModalManager.tsx`, `SaleReviseAPITests`?**
+  _High betweenness centrality (0.079) - this node is a cross-community bridge._
 - **Are the 185 inferred relationships involving `Outlet` (e.g. with `Command` and `Command`) actually correct?**
   _`Outlet` has 185 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `DJANGO_SETTINGS_MODULE`, `next/core-web-vitals`, `BF-002 Edit Sale Bill` to the rest of the system?**
   _49 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `poApi.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.07073170731707316 - nodes in this community are weakly interconnected._
-- **Why does `AuthUser` connect `frontend/types/index.ts` to `usePermissions`, `Batch`, `react`, `apiClient.ts`?**
-  _High betweenness centrality (0.074) - this node is a cross-community bridge._
 - **Should `Card` be split into smaller, more focused modules?**
-  _Cohesion score 0.028619279838431603 - nodes in this community are weakly interconnected._
-- **Why does `C4. OCR / AI invoice scanning pipeline` connect `GlobalNavigation.tsx` to `test_orientation.py`, `Staff`, `ledger_health.py`, `test_ocr_matching.py`, `gemini_ocr.py`, `purchases/views.py`, `gemini_ocr.py`, `scan_cleanup.py`, `training_data.py`?**
-  _High betweenness centrality (0.066) - this node is a cross-community bridge._
+  _Cohesion score 0.03937007874015748 - nodes in this community are weakly interconnected._
+- **Why does `9.1 Module dependency overview` connect `SaleItem` to `accounts/views.py`, `JournalEntry`, `billing/views.py`, `check_outlet_access`, `inventory/views.py`, `TestCase`, `frontend/types/index.ts`, `Outlet`, `GSTTransactionSnapshot`?**
+  _High betweenness centrality (0.079) - this node is a cross-community bridge._
+- **Should `billing/views.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.02903576771385829 - nodes in this community are weakly interconnected._
+- **Why does `AuthUser` connect `frontend/types/index.ts` to `Permission`, `access.ts`, `SaleItem`, `Input`?**
+  _High betweenness centrality (0.078) - this node is a cross-community bridge._

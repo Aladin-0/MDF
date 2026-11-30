@@ -22,6 +22,7 @@ describe('stock update words', () => {
         expect(optionsOf(row({ kind: 'lookalike' })).map((o) => o.use)).toEqual(['same_keep', 'same_marg', 'add']);
         expect(optionsOf(row({ kind: 'only_mediflow', margUnits: null })).map((o) => o.use)).toEqual(['keep', 'zero', 'own']);
         expect(optionsOf(row({ kind: 'same' }))).toEqual([]);
+        expect(optionsOf(row({ kind: 'new', unclear: true, margFits: false })).map((o) => o.use)).toEqual(['skip', 'own']);   // never added on a guess
     });
 
     it('counts a typed number in the batch pack, and refuses loose pieces of a whole-only pack', () => {

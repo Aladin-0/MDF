@@ -451,7 +451,8 @@ def execute_update(run, apply: bool, user) -> dict:
     rows = stored.get('rows') or []
     try:
         with transaction.atomic():       # read committed: each changed batch is locked and its count re-read (stock_update)
-            Outlet.objects.select_for_update().get(pk=outlet.pk)        # one import at a time per outlet
+            # one import at a time per outlet; "no key" so the counter can keep saving bills (their rows only share the key)
+            Outlet.objects.select_for_update(no_key=True).get(pk=outlet.pk)
             others = parties.others_fingerprint(outlet)
             say(run.id, 'Updating the stock')
             done = SU.apply_update(run, rows, run.choices or {}, plan, user)

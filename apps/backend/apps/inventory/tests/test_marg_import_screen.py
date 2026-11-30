@@ -676,3 +676,47 @@ def test_a_new_product_is_created_with_margs_pack(shop):
     assert apply(client, run['id'], outlet).json()['status'] == 'done'
     b = Batch.objects.get(outlet=outlet, product__name='DOLO 650 TAB')
     assert (b.pack_size, b.qty_strips, b.qty_loose) == (10, 2, 5)
+
+
+@pytest.mark.django_db
+def test_the_active_batch_is_matched_not_a_retired_copy(shop):
+    outlet, boss, client, _ = shop
+    kb, _ = working_outlet(outlet, boss)
+    Batch.objects.create(outlet=outlet, product=kb.product, batch_no='XL', expiry_date=date(2027, 1, 31), mrp=D('310'), purchase_rate=D('100'),
+                         pack_size=1, pack_unit='piece', pack_type='box', qty_strips=0, qty_loose=0, is_active=False)
+    Batch.objects.filter(id=kb.id).update(qty_strips=5)                     # the active copy agrees with Marg
+    st = update(client, outlet).json()['preview']['stock']
+    assert st['counts']['same'] == 1 and st['counts']['different'] == 0
+
+
+@pytest.mark.django_db
+def test_marg_count_in_another_pack_is_never_used_as_it_is(shop):
+    outlet, boss, client, _ = shop
+    kb, _ = working_outlet(outlet, boss)
+    Batch.objects.filter(id=kb.id).update(pack_size=10, pack_unit='piece', pack_type='box')     # MediFlow: 3 boxes of 10
+    run = update(client, outlet).json()
+    knee = rows(client, run['id'], 'different')[0]
+    assert knee['margFits'] is False and 'type the count' in knee['note']
+    assert stock_choose(client, run['id'], bulk='marg').json()['stock']['changes'] == 1          # only the new batch; not this one
+    bad = stock_choose(client, run['id'], rows={knee['key']: {'use': 'marg'}})
+    assert bad.status_code == 400
+
+
+@pytest.mark.django_db
+def test_an_unclear_marg_quantity_is_never_added_on_a_guess(shop):
+    outlet, boss, client, sheets = shop
+    working_outlet(outlet, boss)
+    strip = ('<TALLYMESSAGE><STOCKITEM NAME="DOLO 650 TAB" RESERVEDNAME=""><PARENT>ACME</PARENT><BASEUNITS>TAB</BASEUNITS>'
+             '<CONVERSION>15</CONVERSION></STOCKITEM></TALLYMESSAGE>')
+    sheets['TEST PHARMA'] = stock_sheet(walker_mrp=4500, extra=[('DOLO 650 TAB', 2.1, 20, 30, 'D1')])     # .1 of 15: 1 or 10 loose?
+    run = update(client, outlet, master=master_xml(extra=strip)).json()
+    st = run['preview']['stock']
+    assert st['needChoice'] == 1
+    dolo = rows(client, run['id'], 'needs')[0]
+    assert dolo['product'] == 'DOLO 650 TAB' and dolo['unclear'] and dolo['choice'] is None
+    assert stock_choose(client, run['id'], rows={dolo['key']: {'use': 'add'}}).status_code == 400
+    st = stock_choose(client, run['id'], rows={dolo['key']: {'use': 'own', 'units': 31}}).json()['stock']
+    assert st['needChoice'] == 0
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    b = Batch.objects.get(outlet=outlet, product__name='DOLO 650 TAB')
+    assert (b.qty_strips, b.qty_loose) == (2, 1)

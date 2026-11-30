@@ -139,7 +139,7 @@ function Review({ outletId, outletName, run, onRun, onDone }: {
 }) {
     const [summary, setSummary] = useState<StockSummary>(run.preview!.stock!);
     const [bulk, setBulk] = useState<Bulk>((run.choices?.bulk as Bulk) || 'keep');
-    const firstTab: Tab = summary.counts.lookalike > 0 ? 'lookalike' : summary.counts.different > 0 ? 'different' : summary.counts.new > 0 ? 'new' : 'only_mediflow';
+    const firstTab: Tab = summary.needChoice > 0 ? 'needs' : summary.counts.different > 0 ? 'different' : summary.counts.new > 0 ? 'new' : 'only_mediflow';
     const [tab, setTab] = useState<Tab>(firstTab);
     const [search, setSearch] = useState('');
     const [page, setPage] = useState(1);
@@ -208,9 +208,9 @@ function Review({ outletId, outletName, run, onRun, onDone }: {
             <section className="space-y-3">
                 <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
                     {TABS.map((t) => {
-                        const n = t.id === 'changes' ? summary.changes : summary.counts[t.id];
+                        const n = t.id === 'changes' ? summary.changes : t.id === 'needs' ? summary.needChoice : summary.counts[t.id];
                         if (t.id !== 'changes' && t.id !== 'different' && n === 0) return null;
-                        const attention = t.id === 'lookalike' && summary.needChoice > 0;
+                        const attention = t.id === 'needs';
                         return (
                             <button key={t.id} type="button" onClick={() => { setTab(t.id); setPage(1); }}
                                 className={cn('shrink-0 rounded-full border px-3 py-1.5 text-sm whitespace-nowrap',
@@ -245,7 +245,7 @@ function Review({ outletId, outletName, run, onRun, onDone }: {
             <div className="sticky bottom-2 z-10 rounded-lg border bg-background p-3 shadow-md flex flex-col sm:flex-row sm:items-center gap-2">
                 <p className="flex-1 text-sm">
                     {summary.needChoice > 0
-                        ? <span className="text-amber-800"><b>{summary.needChoice}</b> batch(es) in &quot;Looks the same&quot; need your choice first.</span>
+                        ? <span className="text-amber-800"><b>{summary.needChoice}</b> batch(es) in &quot;Needs your choice&quot; must be decided first.</span>
                         : summary.changes > 0
                             ? <><b>{summary.changes}</b> batch(es) will change · stock value after: <b>{formatValue(summary.after.cost, true)}</b></>
                             : <span className="text-muted-foreground">Nothing will change yet: every batch keeps MediFlow&apos;s stock.</span>}
@@ -286,7 +286,7 @@ function RowCard({ row, saving, onChoose }: { row: StockRow; saving: boolean; on
         onChoose({ use, ...(mrp && (row.kind === 'new' || row.kind === 'lookalike') ? { mrp: Number(mrp) } : {}) });
     };
     return (
-        <li className={cn('rounded-lg border p-3 space-y-2.5', row.kind === 'lookalike' && !current && 'border-amber-400 bg-amber-50/40')}>
+        <li className={cn('rounded-lg border p-3 space-y-2.5', !current && 'border-amber-400 bg-amber-50/40')}>
             <div className="flex flex-wrap items-baseline gap-x-2">
                 <span className="font-semibold">{row.product}</span>
                 {row.newProduct && <span className="text-[11px] rounded bg-sky-100 text-sky-800 px-1.5">new product</span>}

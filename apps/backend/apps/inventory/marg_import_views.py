@@ -408,8 +408,12 @@ class MargStockRowsView(APIView):
             c = SU.choice_of(r, choices)
             if kind == 'changes':           # what the update will do
                 t = SU.target_units(r, c) if c else None
-                before = 0 if c and c['use'] == SU.ADD else r.get('mediflowUnits') or 0
-                if c is not None and (t is None or (t == before and c['use'] != SU.ADD)):
+                adds = bool(c) and SU.adds_batch(r, c)
+                before = 0 if adds else r.get('mediflowUnits') or 0
+                if c is not None and (t is None or (t == before and not adds)):
+                    continue
+            elif kind == 'needs':           # rows the user must decide
+                if c is not None:
                     continue
             elif kind and r['kind'] != kind:
                 continue
@@ -530,7 +534,7 @@ class MargImportApplyView(APIView):
         else:
             st = (run.preview or {}).get('stock') or {}
             if st.get('needChoice'):
-                return _bad(f'{st["needChoice"]} batch(es) still need your choice ("Looks the same"). Choose for them first.', 'NEEDS_CHOICE')
+                return _bad(f'{st["needChoice"]} batch(es) still need your choice. Choose for them first.', 'NEEDS_CHOICE')
             if not st.get('changes'):
                 return _bad('Nothing to change: every batch keeps MediFlow\'s stock.', 'NOTHING_TO_DO')
         if (str(request.data.get('confirm') or '')).strip() != outlet.name:

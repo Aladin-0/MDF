@@ -18,7 +18,7 @@ export interface RowChoice { use: Use; units?: number; mrp?: number }
 
 export interface StockRow {
     key: string; kind: RowKind; product: string; batch: string; expiry: string | null; newProduct: boolean;
-    margUnits: number | null; margPack: Pack | null; margMrp?: number; mrpMissing?: boolean; margFits?: boolean; note?: string;
+    margUnits: number | null; margPack: Pack | null; margMrp?: number; mrpMissing?: boolean; margFits?: boolean; unclear?: boolean; note?: string;
     batchId?: string; mediflowBatch?: string; mediflowUnits?: number; mediflowPack?: Pack; active?: boolean;
     choice: RowChoice | null; picked: RowChoice | null;
 }
@@ -32,8 +32,9 @@ export interface StockSummary {
 export interface RowsPage { rows: StockRow[]; total: number; page: number; pages: number }
 
 /** The tabs of the list, in the order a shop owner works through them. "changes" = what the update will do. */
-export type Tab = RowKind | 'changes';
+export type Tab = RowKind | 'changes' | 'needs';
 export const TABS: { id: Tab; label: string; hint: string }[] = [
+    { id: 'needs', label: 'Needs your choice', hint: 'Decide these first: the batch may be the same one, or Marg\'s count is not certain.' },
     { id: 'lookalike', label: 'Looks the same', hint: 'Marg and MediFlow write the batch number differently. Is it the same batch?' },
     { id: 'different', label: 'Different', hint: 'Both have the batch, the stock differs.' },
     { id: 'new', label: 'New in Marg', hint: 'Only Marg has these batches.' },
@@ -71,12 +72,12 @@ export function optionsOf(row: StockRow): { use: Use; label: string }[] {
                 { use: 'own', label: 'Type the count' },
             ];
         case 'new':
-            return [{ use: 'add', label: `Add (${mg})` }, { use: 'skip', label: "Don't add" }, { use: 'own', label: 'Add with my count' }];
+            return [...(row.unclear ? [] : [{ use: 'add' as Use, label: `Add (${mg})` }]), { use: 'skip', label: "Don't add" }, { use: 'own', label: 'Add with my count' }];
         case 'lookalike':
             return [
                 { use: 'same_keep', label: `Same batch, keep ${mf}` },
                 ...(row.margFits === false ? [] : [{ use: 'same_marg' as Use, label: `Same batch, make it ${mg}` }]),
-                { use: 'add', label: 'Different batch, add it' },
+                ...(row.unclear ? [] : [{ use: 'add' as Use, label: 'Different batch, add it' }]),
             ];
         case 'only_mediflow':
             return [{ use: 'keep', label: `Keep (${mf})` }, { use: 'zero', label: 'Set to 0' }, { use: 'own', label: 'Type the count' }];

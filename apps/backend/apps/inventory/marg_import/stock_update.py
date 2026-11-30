@@ -83,7 +83,10 @@ def compare(outlet, plan) -> list:
     for b in (Batch.objects.filter(outlet=outlet).exclude(batch_no=HISTORY_BATCH).select_related('product')
               .only('id', 'product_id', 'product__name', 'batch_no', 'expiry_date', 'qty_strips', 'qty_loose', 'pack_size',
                     'pack_unit', 'pack_type', 'mrp', 'purchase_rate', 'landing_rate', 'is_active')):
-        ours[b.product_id].append(b)
+        ours[rules.name_key(b.product.name)].append(b)       # by name: the batch may sit on a twin spelling of the product
+    for batches in ours.values():                              # the active batch that holds stock first, retired copies last
+        batches.sort(key=lambda b: (not b.is_active, units_of(b.qty_strips, b.qty_loose, b.pack_size) <= 0))
+    unclear = {P.batch_key(i.row.name, i.row.batch) for i in plan.issues if i.kind == P.QTY_UNCLEAR and i.row is not None}
     matched = set()
     rows = []
 
@@ -110,7 +113,7 @@ def compare(outlet, plan) -> list:
             'margRates': _rates(bp.prices.mrp, bp.prices.purchase, bp.prices.landing, bp.pack.size),
             'margMrp': float(bp.prices.mrp), 'supplier': bp.row.supplier or '',
         }
-        mine = [b for b in (ours.get(product.id, []) if product else []) if b.id not in matched]
+        mine = [b for b in ours.get(bp.product_key, []) if b.id not in matched]
         exact = next((b for b in mine if norm_batch(b.batch_no) == norm_batch(bp.batch_no)), None)
         if exact is not None:
             matched.add(exact.id)
@@ -127,15 +130,24 @@ def compare(outlet, plan) -> list:
                 row['kind'] = LOOKALIKE
             else:
                 row['kind'] = NEW
-        # can Marg's count be put on the MediFlow batch's pack? (a bottle of 100 ml is not sold by the ml)
+        # Marg's count can be used as it is only when it is certain and counted in the same pack as the MediFlow batch
+        # (a batch left at "1 per pack" counts strips where Marg counts tablets: 3 strips must not become 25)
+        if P.batch_key(bp.row.name, bp.row.batch) in unclear:
+            row['margFits'], row['unclear'], row['note'] = False, True, 'Marg\'s loose part is unclear: type the count'
         if row['kind'] in (DIFFERENT, LOOKALIKE):
             pk = row['mediflowPack']
-            row['margFits'] = pk['loose'] or marg_units % pk['size'] == 0
+            if pk['size'] != bp.pack.size:
+                row['margFits'] = False
+                row['note'] = f'MediFlow counts packs of {pk["size"]}, Marg packs of {bp.pack.size}: type the count'
+            elif row.get('margFits', True):
+                row['margFits'] = pk['loose'] or marg_units % pk['size'] == 0
+            if row['kind'] == DIFFERENT and not row['margFits'] and row['mediflowUnits'] == marg_units:
+                row['kind'] = SAME
         if row['kind'] in (NEW, LOOKALIKE) and bp.prices.mrp <= 0:
             row['mrpMissing'] = True
         rows.append(row)
 
-    for pid, batches in ours.items():
+    for name, batches in ours.items():
         for b in batches:
             if b.id in matched:
                 continue
@@ -143,7 +155,7 @@ def compare(outlet, plan) -> list:
             zero = zero_rows.get((rules.name_key(b.product.name), norm_batch(b.batch_no)))
             if units <= 0 or not b.is_active:
                 continue            # nothing on MediFlow's shelf and nothing in Marg: nothing to decide
-            row = {'key': f'mf|{b.id}', 'product': b.product.name, 'productKey': rules.name_key(b.product.name), 'productId': str(pid),
+            row = {'key': f'mf|{b.id}', 'product': b.product.name, 'productKey': name, 'productId': str(b.product_id),
                    'newProduct': False, 'batch': b.batch_no, 'expiry': b.expiry_date.isoformat() if b.expiry_date else None,
                    'margUnits': None, 'margPack': None, 'margRates': None, 'supplier': ''}
             row.update(mediflow_side(b))
@@ -171,7 +183,7 @@ def choice_of(row: dict, choices: dict) -> dict | None:
             return {'use': MARG}
         return {'use': KEEP}
     if kind == NEW:
-        return {'use': ADD}
+        return {'use': ADD} if row.get('margFits', True) else None      # Marg's quantity is not certain: the user says
     if kind == LOOKALIKE:
         return None
     return {'use': KEEP}
@@ -189,6 +201,11 @@ def target_units(row: dict, c: dict) -> int | None:
     return int(c.get('units') or 0)       # OWN
 
 
+def adds_batch(row: dict, c: dict) -> bool:
+    """The choice creates a batch: "add" (also "different batch" of a look-alike), or a typed count for a batch only Marg has."""
+    return c['use'] == ADD or (row['kind'] == NEW and c['use'] == OWN)
+
+
 def clean_row_choice(row: dict, raw) -> dict | None:
     """A choice sent by the screen, checked against the row. None removes the row's own pick. Raises ValueError."""
     if raw is None:
@@ -196,6 +213,8 @@ def clean_row_choice(row: dict, raw) -> dict | None:
     if not isinstance(raw, dict) or raw.get('use') not in ALLOWED[row['kind']]:
         raise ValueError(f'{row["product"]} ({row["batch"]}): that choice is not possible here.')
     c = {'use': raw['use']}
+    if c['use'] == ADD and row.get('unclear'):
+        raise ValueError(f'{row["product"]} ({row["batch"]}): Marg\'s loose part is unclear. Type the count instead.')
     if c['use'] in (MARG, SAME_MARG) and not row.get('margFits', True):
         raise ValueError(f'{row["product"]} ({row["batch"]}): Marg\'s count does not fit this pack (it is not sold loose). Type your own number.')
     if c['use'] == OWN:
@@ -235,7 +254,7 @@ def summary(rows: list, choices: dict, now: dict) -> dict:
         t = target_units(r, c)
         if t is None:
             continue
-        adds = c['use'] == ADD
+        adds = adds_batch(r, c)
         before = 0 if adds or not r.get('active', True) else r['mediflowUnits']
         if t == before:
             continue
@@ -309,11 +328,11 @@ def apply_update(run, rows: list, choices: dict, plan, user) -> dict:
     for r in rows:
         c = choice_of(r, choices)
         if c is None:
-            raise ImportRefused('Some batches still need your choice ("looks the same"). Choose for them first.')
+            raise ImportRefused('Some batches still need your choice. Choose for them first.')
         t = target_units(r, c)
         if t is None:
             continue
-        if c['use'] == ADD:
+        if adds_batch(r, c):
             done.append(_add_batch(outlet, plan, r, c, t, created_products, suppliers, ledger))
             continue
         b = Batch.objects.select_for_update(of=('self',)).select_related('product').get(id=r['batchId'], outlet=outlet)
