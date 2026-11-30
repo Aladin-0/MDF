@@ -231,7 +231,7 @@ def build_books(outlet, vouchers) -> Books:
     sales = [v for v in vouchers if v.kind == 'Sales']
     books.marg_totals = {
         'sales_billed': sum((-a for v in sales for n, a in v.lines
-                             if a < 0 and norm(n) not in ('ROUNDOFF', norm(DIFF_LEDGER)) and not tax_kind(n)), ZERO),
+                             if a < 0 and norm(n) not in ('ROUND OFF', norm(DIFF_LEDGER)) and not tax_kind(n)), ZERO),
         'sales_gst': sum((a for v in sales for n, a in v.lines if tax_kind(n)), ZERO),
         'purchases_billed': sum((a for v in vouchers if v.kind == 'Purchase' for n, a in v.lines if norm(n) == norm(v.party) and a > 0), ZERO),
     }
@@ -387,7 +387,7 @@ def write_books(books: Books, ledgers: Ledgers, history: History, made_by=None, 
             paid = Counter()
             customer = None
             for l, dr, cr in jlines:
-                if dr and norm(l.name) not in ('ROUNDOFF', norm(DIFF_LEDGER)) and not tax_kind(l.name) and (
+                if dr and norm(l.name) not in ('ROUND OFF', norm(DIFF_LEDGER)) and not tax_kind(l.name) and (
                         l.group.nature in ('asset', 'liability') or norm(l.name) == norm(v.party)):
                     paid[tender(l)] += dr
                     customer = customer or l.linked_customer
