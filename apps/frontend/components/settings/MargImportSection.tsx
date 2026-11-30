@@ -16,6 +16,7 @@ import {
     type ChoiceField, type DownloadKind, type Edit, type FileKind, type ImportRun, type ImportState, type Preview, type RowPick, type Use,
 } from '@/lib/margImport';
 import { CorrectionsList, DifferencesPanel, IssueList } from './MargImportReview';
+import { MargMasterUpdate } from './MargMasterUpdate';
 import { MargStockUpdate } from './MargStockUpdate';
 import { SettingsSectionHeader } from './SettingsSectionHeader';
 
@@ -46,7 +47,7 @@ export function MargImportSection() {
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [review, setReview] = useState<Review>(reviewOf(null));
     // what the user came to do: add Marg's stock to what the outlet has, or replace the outlet's data (a new outlet)
-    const [task, setTask] = useState<'update' | 'replace' | null>(null);
+    const [task, setTask] = useState<Task | null>(null);
 
     // a new check (or another run) starts from what was saved with it
     const reviewSource = `${run?.id}|${run?.checkedAt}|${run?.status}`;
@@ -60,7 +61,7 @@ export function MargImportSection() {
             // pick up a check that is still running or waiting to be imported (e.g. after a page reload)
             const open = resumableRun(s);
             // open on what is in progress; else a locked outlet (already working in MediFlow) can only be updated
-            const modeOf = (r: ImportRun) => (r.mode === 'update_stock' ? 'update' : 'replace') as 'update' | 'replace';
+            const modeOf = (r: ImportRun): Task => (r.mode === 'update_stock' ? 'update' : r.mode === 'update_master' ? 'master' : 'replace');
             const inProgress = open && (isRunning(open.status) || open.status === 'checked');
             setTask((t) => t ?? (inProgress ? modeOf(open) : s.locked ? 'update' : open ? modeOf(open) : 'replace'));
             if (open) setRun(await fetchImportRun(outletId, open.id));
@@ -87,7 +88,7 @@ export function MargImportSection() {
                 if (!isRunning(r.status)) {
                     loadState();
                     if (r.status === 'done') {
-                        toast(r.mode === 'update_stock' ? { title: 'Stock updated', description: 'Only the changes you chose were made.' }
+                        toast(r.mode === 'update_stock' || r.mode === 'update_master' ? { title: 'Updated', description: 'Only the changes you chose were made.' }
                             : { title: 'Import finished', description: 'The Marg data is now in MediFlow.' });
                     }
                     return;
@@ -154,7 +155,8 @@ export function MargImportSection() {
     }
 
     const updateRun = run?.mode === 'update_stock' ? run : null;
-    const replaceRun = run && run.mode !== 'update_stock' ? run : null;
+    const masterRun = run?.mode === 'update_master' ? run : null;
+    const replaceRun = run && run.mode !== 'update_stock' && run.mode !== 'update_master' ? run : null;
     const locked = state?.locked || replaceRun?.preview?.locked || '';
     const showPicker = !locked && (!replaceRun || replaceRun.status === 'done' || replaceRun.status === 'failed' || replaceRun.status === 'checked');
 
@@ -178,9 +180,11 @@ export function MargImportSection() {
 
                     <section className="space-y-2">
                         <h3 className="text-base font-semibold">What do you want to do?</h3>
-                        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="What do you want to do">
+                        <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="What do you want to do">
                             <TaskCard on={task === 'update'} onClick={() => setTask('update')} title="Update stock"
                                 text="Bring Marg's stock report into this outlet. Nothing is deleted: you see every difference and choose what changes." />
+                            <TaskCard on={task === 'master'} onClick={() => setTask('master')} title="Update customers & products"
+                                text="Add the new customers, suppliers, ledgers and products from Marg's master file. Nothing is deleted; no balance changes." />
                             <TaskCard on={task === 'replace'} onClick={() => setTask('replace')} title="Replace everything"
                                 text={locked ? 'Not possible here: this outlet already has its own bills and data.' : 'For a new outlet: loads Marg\'s stock, customers, suppliers, ledgers and bills.'}
                                 muted={!!locked} />
@@ -196,6 +200,11 @@ export function MargImportSection() {
 
                     {task === 'update' && (
                         <MargStockUpdate outletId={outletId} outletName={state.outlet.name} state={state} run={updateRun}
+                            onRun={setRun} onDone={() => { loadState(); }} />
+                    )}
+
+                    {task === 'master' && (
+                        <MargMasterUpdate outletId={outletId} outletName={state.outlet.name} state={state} run={masterRun}
                             onRun={setRun} onDone={() => { loadState(); }} />
                     )}
 
@@ -276,6 +285,8 @@ export function MargImportSection() {
         </div>
     );
 }
+
+type Task = 'update' | 'master' | 'replace';
 
 function TaskCard({ on, onClick, title, text, muted }: { on: boolean; onClick: () => void; title: string; text: string; muted?: boolean }) {
     return (

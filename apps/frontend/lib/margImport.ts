@@ -41,7 +41,7 @@ export interface Problems {
 export interface DifferenceGroup { label: string; count: number; unchosen: number; useMediflow: number }
 export interface ShorterBooks { nowBills: number; nowFrom: string | null; margBills: number; margFrom: string | null }
 
-export type ImportMode = 'full' | 'stock' | 'books' | 'update_stock';
+export type ImportMode = 'full' | 'stock' | 'books' | 'update_stock' | 'update_master';
 
 export interface Preview {
     company: string; stockDate: string | null; period: { from: string; to: string };
@@ -49,6 +49,7 @@ export interface Preview {
     now: Snapshot; marg: Snapshot; locked: string; problems: Problems;
     // a stock update (mode 'update_stock') carries these instead of now / marg / problems
     stock?: import('@/lib/margStockUpdate').StockSummary; notes?: string[];
+    master?: import('@/lib/margMasterUpdate').MasterSummary;
     result?: { changed: number; added: number; productsCreated: number; stockNow: import('@/lib/margStockUpdate').StockTotals };
 }
 
@@ -284,9 +285,9 @@ export async function fetchImportRun(outletId: string, runId: string): Promise<I
 }
 
 /** Send the chosen files; the server starts the check and answers with the new run. */
-export async function uploadMargFiles(outletId: string, chosen: Partial<Record<FileKind, File>>, kind: 'replace' | 'update' = 'replace'): Promise<ImportRun> {
+export async function uploadMargFiles(outletId: string, chosen: Partial<Record<FileKind, File>>, kind: 'replace' | 'update' | 'update_master' = 'replace'): Promise<ImportRun> {
     const body = new FormData();
-    if (kind === 'update') body.append('kind', 'update');
+    if (kind !== 'replace') body.append('kind', kind);
     for (const kind of ['master', 'daybook', 'stock'] as FileKind[]) {
         const file = chosen[kind];
         if (file) body.append(kind, await packFile(file), `${file.name}.gz`);

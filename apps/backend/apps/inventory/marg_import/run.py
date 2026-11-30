@@ -130,10 +130,12 @@ class Inputs:
     choices: object
 
 
-FULL, STOCK, BOOKS, UPDATE_STOCK = 'full', 'stock', 'books', 'update_stock'
+FULL, STOCK, BOOKS, UPDATE_STOCK, UPDATE_MASTER = 'full', 'stock', 'books', 'update_stock', 'update_master'
+UPDATES = (UPDATE_STOCK, UPDATE_MASTER)
 REPLACING = (FULL, STOCK, BOOKS)        # imports that replace the outlet's data (the lock is about these)
 MODE_WORDS = {
     UPDATE_STOCK: 'Stock update (nothing is deleted; only the changes you chose)',
+    UPDATE_MASTER: 'Customers, suppliers, ledgers and products update (nothing is deleted; balances are not touched)',
     FULL: 'Everything: stock, customers, suppliers, ledgers and bills',
     STOCK: 'Only the stock (customers, suppliers, ledgers and bills stay as they are)',
     BOOKS: 'Only customers, suppliers, ledgers and bills (the stock stays as it is)',
@@ -221,12 +223,12 @@ def apply_edits(answers, edits) -> object:
 
 def read_inputs(run) -> Inputs:
     master = ungz(run.master_gz).decode('latin-1') if run.master_gz else ''
-    daybook = ungz(run.daybook_gz).decode('latin-1') if run.daybook_gz and run.mode not in (STOCK, UPDATE_STOCK) else ''
+    daybook = ungz(run.daybook_gz).decode('latin-1') if run.daybook_gz and run.mode not in (STOCK, *UPDATES) else ''
     if master:
         check_master(master)
     if daybook:
         check_daybook(daybook)
-    sheet = files.stock_from_bytes(ungz(run.stock_gz)) if run.stock_gz else None
+    sheet = files.stock_from_bytes(ungz(run.stock_gz)) if run.stock_gz and run.mode != UPDATE_MASTER else None
     company = company_check(run.outlet, {'master': files.company_of(master) if master else '',
                                          'daybook': files.company_of(daybook) if daybook else '',
                                          'stock': sheet.company if sheet else ''})
@@ -472,10 +474,51 @@ def execute_update(run, apply: bool, user) -> dict:
     return result
 
 
+def execute_master_update(run, apply: bool, user) -> dict:
+    """Customers / suppliers / ledgers / products update: compare (writes nothing), or write the chosen ones in one transaction."""
+    from . import master_update as MU
+    say(run.id, 'Reading the master file')
+    inputs = read_inputs(run)
+    outlet = run.outlet
+    result = {'company': inputs.company, 'stock_date': None, 'shop_form': None, 'report_xlsx': None, 'accountant_form': None}
+    base = {'company': inputs.company, 'stockDate': None, 'mode': UPDATE_MASTER, 'modeWords': MODE_WORDS[UPDATE_MASTER],
+            'reused': run.reused or {}, 'notes': [], 'locked': ''}
+    say(run.id, 'Comparing with MediFlow')
+    rows, pplan, plan = MU.compare(outlet, inputs.groups, inputs.ledgers, inputs.items)
+    base['notes'] = (pplan.notes + plan.notes)[:20]
+    if not apply:
+        result['differences'] = {'rows': rows}
+        result['preview'] = {**base, 'master': MU.summary(rows, run.choices or {})}
+        return result
+    stored = (run.differences or {}).get('rows') or []
+    now_keys = {r['key']: r['kind'] for r in rows}
+    moved = [r['name'] for r in stored if now_keys.get(r['key']) != r['kind']]
+    if moved:
+        raise ImportRefused(f'MediFlow changed since the check ({", ".join(moved[:5])}). Please compare again.')
+    try:
+        with transaction.atomic():
+            Outlet.objects.select_for_update(no_key=True).get(pk=outlet.pk)
+            others = parties.others_fingerprint(outlet)
+            say(run.id, 'Adding and updating')
+            done = MU.apply_update(run, stored, run.choices or {}, pplan, plan)
+            if parties.others_fingerprint(outlet) != others:
+                raise ImportRefused('Another outlet would change. Nothing was saved.')
+    except OperationalError as e:
+        if 'deadlock' in str(e).lower():
+            raise ImportRefused('Someone changed the same data at the same moment. Please press the button again.')
+        raise
+    result['differences'] = {'rows': stored, 'applied': done['added']}
+    result['preview'] = {**base, 'master': MU.summary(stored, run.choices or {}), 'result': done['done']}
+    result['choices'] = {**(run.choices or {}), 'known': MU.remembered(stored, run.choices or {}, (run.choices or {}).get('known'))}
+    return result
+
+
 def execute(run, apply: bool, user) -> dict:
     """Load the run's files in one transaction; roll it back unless `apply`. Returns what the preview shows and the forms."""
     if run.mode == UPDATE_STOCK:
         return execute_update(run, apply, user)
+    if run.mode == UPDATE_MASTER:
+        return execute_master_update(run, apply, user)
     say(run.id, 'Reading the files')
     inputs = read_inputs(run)
     outlet, mode = run.outlet, run.mode
@@ -609,6 +652,8 @@ def run_job(run_id, apply: bool, user_id) -> None:
         fields = dict(status_at=now, preview=result['preview'], company=result['company'], stock_date=result['stock_date'],
                       shop_form=result['shop_form'], accountant_form=result['accountant_form'], report_xlsx=result['report_xlsx'],
                       differences=result['differences'], error='')
+        if 'choices' in result:
+            fields['choices'] = result['choices']
         if apply:
             fields.update(status=MargImportRun.DONE, applied_at=now, applied_by=user)
         else:
@@ -620,9 +665,12 @@ def run_job(run_id, apply: bool, user_id) -> None:
             if run.mode == UPDATE_STOCK:
                 r = result['preview']['result']
                 m = {'batches': r['changed'] + r['added']}
+            elif run.mode == UPDATE_MASTER:
+                r = result['preview']['result']
+                m = {'batches': sum(r.values())}
             recorder.safe_record('data.imported', actor=user, outlet=run.outlet, entity_type='MargImportRun', entity_id=str(run.id),
                                  entity_label=f'Marg import {result["company"]}',
-                                 ctx={'what': f'Marg data of {run.outlet.name} ({MODE_WORDS[run.mode].split(" (")[0].lower()})', 'count': m.get('batches', 0) if run.mode in (STOCK, UPDATE_STOCK) else m.get('saleBills', 0)},
+                                 ctx={'what': f'Marg data of {run.outlet.name} ({MODE_WORDS[run.mode].split(" (")[0].lower()})', 'count': m.get('batches', 0) if run.mode in (STOCK, *UPDATES) else m.get('saleBills', 0)},
                                  metadata={'company': result['company'], 'mode': run.mode, 'reused': run.reused or {},
                                            'stock_date': result['stock_date'].isoformat() if result['stock_date'] else None, 'batches': m.get('batches'),
                                            'sale_bills': m.get('saleBills'), 'purchases': m.get('purchases'), 'vouchers': m.get('vouchers')},

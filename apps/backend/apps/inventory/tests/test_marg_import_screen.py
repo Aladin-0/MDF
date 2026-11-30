@@ -720,3 +720,123 @@ def test_an_unclear_marg_quantity_is_never_added_on_a_guess(shop):
     assert apply(client, run['id'], outlet).json()['status'] == 'done'
     b = Batch.objects.get(outlet=outlet, product__name='DOLO 650 TAB')
     assert (b.qty_strips, b.qty_loose) == (2, 1)
+
+
+# ── Update customers, suppliers, ledgers and products ────────────────────────────────────────────────────────────
+
+CREDITOR = ('<TALLYMESSAGE><GROUP NAME="SUNDRY CREDITORS" RESERVEDNAME=""><PARENT>CURRENT LIABILITIES</PARENT></GROUP></TALLYMESSAGE>'
+            '<TALLYMESSAGE><LEDGER NAME="ACME DIST" RESERVEDNAME=""><PARENT>SUNDRY CREDITORS</PARENT><OPENINGBALANCE>200.00</OPENINGBALANCE>'
+            '<PARTYGSTIN>27AAACA1234A1Z5</PARTYGSTIN></LEDGER></TALLYMESSAGE>')
+
+
+def master_update(client, outlet, master=None, **extra):
+    data = {'master': io.BytesIO((master or master_xml(extra=CREDITOR)).encode('latin-1')), 'kind': 'update_master'}
+    data['master'].name = 'master.xml'
+    for k, v in extra.items():
+        data[k] = io.BytesIO(v.encode()); data[k].name = f'{k}.xls'
+    return client.post(f'/api/v1/inventory/marg-import/?outletId={outlet.id}', data, format='multipart')
+
+
+def mrows(client, run_id, kind='', typ=''):
+    return client.get(f'/api/v1/inventory/marg-import/{run_id}/stock-rows/?kind={kind}&type={typ}').json()['rows']
+
+
+@pytest.mark.django_db
+def test_master_update_adds_what_is_new_and_deletes_nothing(shop):
+    outlet, boss, client, _ = shop
+    from apps.purchases.models import Distributor
+    from apps.inventory.models import MasterProduct
+    working_outlet(outlet, boss)
+    knee = MasterProduct.objects.get(name='KNEE CAP L')
+    bills = SaleInvoice.objects.filter(outlet=outlet).count()
+    run = master_update(client, outlet).json()
+    assert run['mode'] == 'update_master' and run['status'] == 'checked', run['error']
+    m = run['preview']['master']
+    assert m['byType']['customer']['new'] == 1 and m['byType']['supplier']['new'] == 1
+    assert m['byType']['product']['new'] == 1 and m['byType']['product']['differ'] == 1          # WALKER BOOT new; knee cap differs
+    assert m['needChoice'] == 0 and m['updates'] == 0                                             # differences: MediFlow's kept
+    knee_row = mrows(client, run['id'], 'differ', 'product')[0]
+    assert {d['field'] for d in knee_row['diffs']} == {'hsn', 'gst', 'company'}
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    shah = Ledger.objects.get(outlet=outlet, name='DR SHAH')
+    assert shah.group.name == 'Sundry Debtors' and shah.linked_customer and (shah.opening_balance, shah.balance_type) == (D('500'), 'Dr')
+    acme = Distributor.objects.get(outlet=outlet, name='ACME DIST')
+    assert Ledger.objects.get(outlet=outlet, linked_distributor=acme).opening_balance == D('200')
+    assert MasterProduct.objects.filter(name='WALKER BOOT').exists()
+    knee.refresh_from_db()
+    assert (knee.hsn_code, knee.gst_rate, knee.manufacturer) == ('9022', D('12'), 'OTHER CO')      # kept
+    assert SaleInvoice.objects.filter(outlet=outlet).count() == bills and Customer.objects.filter(outlet=outlet, name='WALK IN').exists()
+    # the same file again: everything is now "same" or kept, nothing to add
+    again = master_update(client, outlet).json()['preview']['master']
+    assert again['byType']['customer']['new'] == 0 and again['byType']['supplier']['new'] == 0 and again['changes'] == 0
+
+
+@pytest.mark.django_db
+def test_a_customer_that_may_be_the_same_must_be_chosen(shop):
+    outlet, boss, client, _ = shop
+    working_outlet(outlet, boss)
+    # made in MediFlow: its ledger carries the mobile, Marg's does not
+    c = Customer.objects.create(outlet=outlet, name='Dr Shah', phone='9876500050')
+    from apps.accounts.models import LedgerGroup
+    Ledger.objects.create(outlet=outlet, name='Dr Shah (9876500050)', group=LedgerGroup.objects.get(outlet=outlet, name='Sundry Debtors'),
+                          linked_customer=c, opening_balance=D('75'), balance_type='Dr', current_balance=D('75'))
+    run = master_update(client, outlet).json()
+    m = run['preview']['master']
+    assert m['needChoice'] == 1
+    like = mrows(client, run['id'], 'needs')[0]
+    assert (like['name'], like['mediflowName'], like['why']) == ('DR SHAH', 'Dr Shah (9876500050)', 'same name')
+    r = apply(client, run['id'], outlet)
+    assert r.status_code == 400 and r.json()['error']['code'] == 'NEEDS_CHOICE'
+    choose = client.post(f'/api/v1/inventory/marg-import/{run["id"]}/stock-choices/', {'rows': {like['key']: {'use': 'same'}}}, format='json').json()
+    assert choose['master']['needChoice'] == 0
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    assert not Ledger.objects.filter(outlet=outlet, name='DR SHAH').exists()             # not added twice
+    assert Ledger.objects.get(outlet=outlet, name='Dr Shah (9876500050)').current_balance == D('75')     # balance untouched
+
+
+@pytest.mark.django_db
+def test_details_are_taken_from_marg_only_when_chosen(shop):
+    outlet, boss, client, _ = shop
+    from apps.inventory.models import MasterProduct
+    working_outlet(outlet, boss)
+    MasterProduct.objects.filter(name='KNEE CAP L').update(manufacturer='')
+    run = master_update(client, outlet).json()
+    st = client.post(f'/api/v1/inventory/marg-import/{run["id"]}/stock-choices/', {'bulkDiffer': 'fill', 'clearRows': True}, format='json').json()
+    assert st['master']['updates'] == 1                     # only the empty company is filled
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    knee = MasterProduct.objects.get(name='KNEE CAP L')
+    assert (knee.hsn_code, knee.manufacturer) == ('9022', 'ACME')
+    run = master_update(client, outlet).json()
+    client.post(f'/api/v1/inventory/marg-import/{run["id"]}/stock-choices/', {'bulkDiffer': 'marg'}, format='json')
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    knee.refresh_from_db()
+    assert (knee.hsn_code, knee.gst_rate) == ('9021', D('5'))
+
+
+@pytest.mark.django_db
+def test_master_update_takes_only_the_master_file(shop):
+    outlet, boss, client, _ = shop
+    r = client.post(f'/api/v1/inventory/marg-import/?outletId={outlet.id}', {'kind': 'update_master'}, format='multipart')
+    assert r.status_code == 400 and 'master file' in r.json()['error']['message']
+    r = master_update(client, outlet, stock='TEST PHARMA')
+    assert r.status_code == 400 and 'only the master file' in r.json()['error']['message']
+
+
+@pytest.mark.django_db
+def test_a_same_one_answer_is_remembered_for_that_pair_only(shop):
+    outlet, boss, client, _ = shop
+    from apps.accounts.models import LedgerGroup
+    working_outlet(outlet, boss)
+    c = Customer.objects.create(outlet=outlet, name='Dr Shah', phone='9876500050')
+    mine = Ledger.objects.create(outlet=outlet, name='Dr Shah (9876500050)', group=LedgerGroup.objects.get(outlet=outlet, name='Sundry Debtors'), linked_customer=c)
+    run = master_update(client, outlet).json()
+    like = mrows(client, run['id'], 'needs')[0]
+    client.post(f'/api/v1/inventory/marg-import/{run["id"]}/stock-choices/', {'rows': {like['key']: {'use': 'same'}}}, format='json')
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    nxt = master_update(client, outlet).json()
+    assert nxt['preview']['master']['needChoice'] == 0                       # not asked again
+    # a different MediFlow record with the same name later: the old answer does not count for it
+    mine.delete()
+    c2 = Customer.objects.create(outlet=outlet, name='Dr Shah', phone='9876500051')
+    Ledger.objects.create(outlet=outlet, name='Dr Shah (9876500051)', group=LedgerGroup.objects.get(outlet=outlet, name='Sundry Debtors'), linked_customer=c2)
+    assert master_update(client, outlet).json()['preview']['master']['needChoice'] == 1
