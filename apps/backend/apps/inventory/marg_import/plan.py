@@ -295,12 +295,15 @@ def build_plan(outlet, items, sheet: StockSheet, answers: Answers | None = None,
                 _diff(plan, 'gst', key, mine.name, '', gst_text(p_gst), gst_text(gst), d)
                 if d == MEDIFLOW:
                     gst = p_gst
-            if choices.fill_blanks and not hsn and p_hsn:
-                hsn = p_hsn
-                plan.filled.append({'field': 'hsn', 'product': mine.name, 'value': p_hsn})
-            if choices.fill_blanks and gst is None and p_gst is not None:
-                gst = p_gst
-                plan.filled.append({'field': 'gst', 'product': mine.name, 'value': gst_text(p_gst)})
+        if choices.fill_blanks and product is not None:
+            # the values this load uses; a product other outlets use is still never changed (no pp.changes for it)
+            c_hsn = (product.hsn_code or '').strip() if rules.valid_hsn(product.hsn_code) else ''
+            if not hsn and c_hsn:
+                hsn = c_hsn
+                plan.filled.append({'field': 'hsn', 'product': product.name, 'value': c_hsn})
+            if gst is None and c_hsn:
+                gst = product.gst_rate
+                plan.filled.append({'field': 'gst', 'product': product.name, 'value': gst_text(product.gst_rate)})
         if key in answers.tax:
             a_hsn, a_gst = answers.tax[key]
             hsn, gst = a_hsn or hsn, a_gst if a_gst is not None else gst

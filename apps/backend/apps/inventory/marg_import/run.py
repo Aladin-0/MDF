@@ -424,7 +424,13 @@ def execute(run, apply: bool, user) -> dict:
 
             if mode in (FULL, STOCK):
                 say(run.id, 'Loading the stock')
-                plan = P.build_plan(outlet, inputs.items, sheet, inputs.answers, inputs.choices)
+                choices = inputs.choices
+                if not inputs.items:       # no master file at all: Marg gave no HSN / GST, MediFlow's products are the only source
+                    choices = P.Choices(use=choices.use, fill_blanks=True, picks=choices.picks)
+                plan = P.build_plan(outlet, inputs.items, sheet, inputs.answers, choices)
+                if not inputs.items:
+                    plan.notes.insert(0, 'No master file: HSN, GST and pack sizes come from MediFlow\'s products, and Marg\'s 1 April '
+                                         'opening stock is not known (send the master file with the stock report next time).')
                 result['shop_form'] = _xlsx(report.write_shop_form, plan)
                 result['report_xlsx'] = _xlsx(report.write_workbook, plan)
                 result['differences'] = plan.differences
@@ -466,6 +472,7 @@ def execute(run, apply: bool, user) -> dict:
             after = outlet_snapshot(outlet, user, start, end)
             problems = problems_of(plan, pplan, books)
             problems['shorterBooks'] = shorter
+            problems['fillForced'] = mode in (FULL, STOCK) and not inputs.items      # no master: MediFlow's HSN / GST are the only ones
             result['preview'] = {
                 'company': inputs.company, 'stockDate': sheet.as_on.isoformat() if sheet else None,
                 'period': {'from': start.isoformat(), 'to': end.isoformat()},

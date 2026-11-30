@@ -2,16 +2,17 @@
  * Settings -> Import from Marg: the API and the pure helpers the screen uses.
  *
  * Server: apps/inventory/marg_import_views.py (super admin only, permission `import_marg_data`).
- * The flow: upload the three Marg files -> the server CHECKS them (loads everything, measures it, rolls it back) ->
- * the user reviews the preview (Marg vs MediFlow now) and the problem lists -> types the outlet's name + password ->
- * IMPORT (the same load, kept). Both steps run in the background; the screen polls the run.
+ * The flow: upload Marg's files (all three, or some: see `uploadPlan`) -> the server CHECKS them (loads everything,
+ * measures it, rolls it back) -> the user reviews the preview (Marg vs MediFlow now), the problem lists and the
+ * differences, corrects values and chooses what to keep (saved, then checked again) -> types the outlet's name +
+ * password -> IMPORT (the same load, kept). Both steps run in the background; the screen polls the run.
  */
 import { API_URL, assertOk, getStoredToken } from '@/lib/apiClient';
 
 export type RunStatus = 'queued' | 'checking' | 'checked' | 'importing' | 'done' | 'failed';
 
 export interface Snapshot {
-    productsInStock: number; batches: number; stockPacks: number;
+    productsInStock: number; batches: number; batchesWithSupplier?: number; stockPacks: number;
     stockValueLanding: number; stockValuePurchase: number; stockValueMrp: number; openingStock: number;
     customers: number; creditCustomers: number; suppliers: number; ledgers: number;
     saleBills: number; salesTotal: number; gstCollected: number; saleReturns: number; saleReturnsTotal: number;
@@ -20,7 +21,7 @@ export interface Snapshot {
     plSales?: number; plPurchases?: number; plClosingStock?: number; plGrossProfit?: number; plNetProfit?: number;
 }
 
-export interface IssueRow { product: string; batch: string; detail: string }
+export interface IssueRow { product: string; batch: string; detail: string; suggest?: number; packSize?: number }
 export interface IssueGroup { label: string; count: number; blocksBilling: boolean; rows: IssueRow[] }
 export interface FixGroup { label: string; count: number; amount: number }
 
@@ -30,24 +31,59 @@ export interface Problems {
     questions: number;
     notes: string[];
     batchesWithoutSupplier: number;
+    differences?: Record<string, DifferenceGroup>;
+    filled?: Record<string, number>;
+    shorterBooks?: ShorterBooks | null;
+    fillForced?: boolean;
 }
 
+export interface DifferenceGroup { label: string; count: number; unchosen: number; useMediflow: number }
+export interface ShorterBooks { nowBills: number; nowFrom: string | null; margBills: number; margFrom: string | null }
+
+export type ImportMode = 'full' | 'stock' | 'books';
+
 export interface Preview {
-    company: string; stockDate: string; period: { from: string; to: string };
+    company: string; stockDate: string | null; period: { from: string; to: string };
+    mode?: ImportMode; modeWords?: string; reused?: Partial<Record<FileKind, string>>;
     now: Snapshot; marg: Snapshot; locked: string; problems: Problems;
 }
+
+/** Where MediFlow and Marg disagree: which side to load. Unset = the loader's own rule (see DEFAULT_USE). */
+export type Use = 'mediflow' | 'marg' | 'each';
+export type ChoiceField = 'hsn' | 'gst' | 'label' | 'manufacturer' | 'mrp';
+export const DEFAULT_USE: Record<ChoiceField, 'mediflow' | 'marg'> = {
+    hsn: 'marg', gst: 'marg', label: 'marg', manufacturer: 'mediflow', mrp: 'marg',
+};
+
+/** A value corrected on the screen (the same answers the shop's Excel form gives). */
+export interface Edit {
+    kind: string; product: string; batch: string;
+    mrp?: number; cost?: number; loose?: number; stock?: number; hsn?: string; gst?: number;
+}
+
+export interface SavedChoices { use: Partial<Record<ChoiceField, Use>>; fillBlanks: boolean; edits: Edit[]; picks: number }
+
+export interface DifferenceRow {
+    field: ChoiceField; key: string; product: string; batch: string; mediflow: string; marg: string;
+    use: 'mediflow' | 'marg'; chosen: boolean; picked: 'mediflow' | 'marg' | null;
+}
+
+export interface RowPick { use: 'mediflow' | 'marg' | null; mediflow: string; marg: string }
 
 export interface ImportRun {
     id: string; status: RunStatus; statusLabel: string; error: string;
     company: string; stockDate: string | null; createdAt: string; createdBy: string;
     checkedAt: string | null; appliedAt: string | null; appliedBy: string;
+    mode?: ImportMode; modeWords?: string;
     progress?: string; preview?: Preview | null; hasAnswers?: boolean;
+    reused?: Partial<Record<FileKind, string>>; choices?: SavedChoices;
     files?: { shop: boolean; accountant: boolean; report: boolean };
 }
 
 export interface ImportState {
     outlet: { id: string; name: string };
     locked: string; linkedCompany: string; busy: boolean;
+    kept?: Partial<Record<'master' | 'stock', { id: string; date: string }>>;
     lastImport: ImportRun | null; runs: ImportRun[];
 }
 
@@ -64,6 +100,59 @@ export const FILE_HELP: Record<FileKind, { label: string; hint: string; accept: 
 export function isRunning(status: RunStatus | undefined): boolean {
     return status === 'queued' || status === 'checking' || status === 'importing';
 }
+
+/**
+ * What uploading these files would do, before sending them (the server decides the same way and has the last word):
+ *   stock only -> only the stock; daybook (+ master) -> customers, ledgers and bills; master alone -> refused.
+ */
+export function uploadPlan(chosen: Iterable<FileKind>, kept: ImportState['kept'] = {}): { ok: boolean; mode?: ImportMode; words: string } {
+    const has = new Set(chosen);
+    if (!has.size) return { ok: false, words: 'Choose the files you want to import.' };
+    if (has.has('master') && !has.has('daybook')) {
+        return { ok: false, words: 'The master file goes together with the daybook. Choose the daybook too, or only the stock report.' };
+    }
+    if (!has.has('daybook')) {
+        return { ok: true, mode: 'stock', words: 'Only the stock will be replaced. Customers, ledgers and bills stay as they are.' };
+    }
+    const masterNote = has.has('master') ? '' : ` Marg's ledgers are taken from the last import (${formatDay(kept?.master?.date)}).`;
+    if (!has.has('master') && !kept?.master) {
+        return { ok: false, words: 'The daybook needs the master file too (this outlet has no earlier import to take it from).' };
+    }
+    if (has.has('stock')) return { ok: true, mode: 'full', words: `Everything will be replaced: stock, customers, suppliers, ledgers and bills.${masterNote}` };
+    if (!kept?.stock) return { ok: false, words: 'Import the stock report first (or all three files together): the bills need its items.' };
+    return { ok: true, mode: 'books', words: `Customers, suppliers, ledgers and bills will be replaced; the stock stays.${masterNote}` };
+}
+
+/** Which values a problem row can be corrected with on the screen. */
+export const EDIT_FIELDS: Record<string, (keyof Edit)[]> = {
+    mrp_missing: ['mrp'], cost_above_mrp: ['cost', 'mrp'], cost_per_piece: ['cost'],
+    qty_unclear: ['loose'], negative_stock: ['stock'], tax_missing: ['hsn', 'gst'],
+};
+export const EDIT_LABELS: Partial<Record<keyof Edit, string>> = {
+    mrp: 'MRP ₹', cost: 'Cost of 1 pack ₹', loose: 'Loose pieces', stock: 'Packs counted', hsn: 'HSN', gst: 'GST %',
+};
+
+export const editKey = (e: Pick<Edit, 'kind' | 'product' | 'batch'>) => `${e.kind}|${e.product}|${e.batch}`;
+
+/** One edit per row: the newer replaces the older; an edit with no value left is dropped. */
+export function mergeEdits(edits: Edit[], change: Edit): Edit[] {
+    const rest = edits.filter((e) => editKey(e) !== editKey(change));
+    const values = (Object.keys(EDIT_LABELS) as (keyof Edit)[]).some((k) => change[k] !== undefined && change[k] !== null && String(change[k]) !== '');
+    return values ? [...rest, change] : rest;
+}
+
+/** The screen holds choices or corrections the last check did not use: they must be saved (and checked) first. */
+export function choicesChanged(saved: SavedChoices | undefined, use: Partial<Record<ChoiceField, Use>>, fillBlanks: boolean,
+    edits: Edit[], picks: Record<string, Record<string, RowPick>>): boolean {
+    const s = saved ?? { use: {}, fillBlanks: false, edits: [], picks: 0 };
+    const sameUse = JSON.stringify(sortObj(s.use)) === JSON.stringify(sortObj(use));
+    const sameEdits = JSON.stringify([...s.edits].map(stripEdit).sort(byKey)) === JSON.stringify([...edits].map(stripEdit).sort(byKey));
+    const anyPick = Object.values(picks).some((rows) => Object.keys(rows).length > 0);
+    return !sameUse || s.fillBlanks !== fillBlanks || !sameEdits || anyPick;
+}
+const sortObj = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v).sort(([a], [b]) => a.localeCompare(b)));
+const stripEdit = (e: Edit) => sortObj(e);
+const byKey = (a: object, b: object) => JSON.stringify(a).localeCompare(JSON.stringify(b));
 
 const CHECK_VALID_MS = 24 * 60 * 60 * 1000;      // the server refuses to import a check older than a day
 
@@ -96,6 +185,7 @@ export const COMPARE: CompareGroup[] = [
         title: 'Stock', rows: [
             { key: 'productsInStock', label: 'Products in stock', money: false },
             { key: 'batches', label: 'Batches', money: false },
+            { key: 'batchesWithSupplier', label: 'Batches with a supplier', money: false },
             { key: 'stockValueLanding', label: 'Stock value (cost)', money: true },
             { key: 'stockValueMrp', label: 'Stock value (MRP)', money: true },
             { key: 'openingStock', label: 'Opening stock (1 April)', money: true },
@@ -188,11 +278,12 @@ export async function fetchImportRun(outletId: string, runId: string): Promise<I
     return res.json();
 }
 
-/** Send the three files; the server starts the check and answers with the new run. */
-export async function uploadMargFiles(outletId: string, chosen: Record<FileKind, File>): Promise<ImportRun> {
+/** Send the chosen files; the server starts the check and answers with the new run. */
+export async function uploadMargFiles(outletId: string, chosen: Partial<Record<FileKind, File>>): Promise<ImportRun> {
     const body = new FormData();
     for (const kind of ['master', 'daybook', 'stock'] as FileKind[]) {
-        body.append(kind, await packFile(chosen[kind]), `${chosen[kind].name}.gz`);
+        const file = chosen[kind];
+        if (file) body.append(kind, await packFile(file), `${file.name}.gz`);
     }
     const res = await fetch(`${API_URL}/inventory/marg-import/?${q(outletId)}`, { method: 'POST', headers: authOnly(), body });
     await assertOk(res);
@@ -208,8 +299,28 @@ export async function uploadAnswers(outletId: string, runId: string, file: File)
     return res.json();
 }
 
+export interface DifferencesPage { field: string; label: string; rows: DifferenceRow[]; total: number; page: number; pages: number }
+
+export async function fetchDifferences(outletId: string, runId: string, field: ChoiceField, q: string, page: number): Promise<DifferencesPage> {
+    const p = new URLSearchParams({ outletId, field, q, page: String(page) });
+    const res = await fetch(`${API_URL}/inventory/marg-import/${runId}/differences/?${p}`, { headers: authOnly() });
+    await assertOk(res);
+    return res.json();
+}
+
+/** Save the choices and corrections; the server checks the files again with them. `picks` = only the rows changed. */
+export async function saveChoices(outletId: string, runId: string, body: {
+    use: Partial<Record<ChoiceField, Use>>; fillBlanks: boolean; edits: Edit[]; picks: Record<string, Record<string, RowPick>>;
+}): Promise<ImportRun> {
+    const res = await fetch(`${API_URL}/inventory/marg-import/${runId}/choices/?${q(outletId)}`, {
+        method: 'POST', headers: { ...authOnly(), 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    await assertOk(res);
+    return res.json();
+}
+
 export async function applyImport(
-    outletId: string, runId: string, payload: { confirm: string; password: string; acceptOpenIssues: boolean },
+    outletId: string, runId: string, payload: { confirm: string; password: string; acceptOpenIssues: boolean; acceptShorterBooks?: boolean },
 ): Promise<ImportRun> {
     const res = await fetch(`${API_URL}/inventory/marg-import/${runId}/apply/?${q(outletId)}`, {
         method: 'POST', headers: { ...authOnly(), 'Content-Type': 'application/json' }, body: JSON.stringify(payload),

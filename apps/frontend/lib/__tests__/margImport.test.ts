@@ -1,4 +1,4 @@
-import { COMPARE, blockingIssueCount, formatDay, formatValue, isRunning, packFile, resumableRun, type ImportRun, type Problems } from '@/lib/margImport';
+import { COMPARE, blockingIssueCount, choicesChanged, formatDay, formatValue, isRunning, mergeEdits, packFile, resumableRun, uploadPlan, type Edit, type FileKind, type ImportRun, type Problems } from '@/lib/margImport';
 import fixture from '@/lib/permission-matrix.fixture.json';
 import { fallbackPermissions } from '@/lib/access';
 
@@ -69,5 +69,37 @@ describe('import_marg_data permission', () => {
         }
         expect(fallbackPermissions({ role: 'super_admin' } as any)).toContain('import_marg_data');
         expect(fallbackPermissions({ role: 'admin' } as any)).not.toContain('import_marg_data');
+    });
+});
+
+describe('which files may come alone (mirror of the server rule)', () => {
+    const kept = { master: { id: 'm', date: '2026-11-30' }, stock: { id: 's', date: '2026-11-30' } };
+    const plan = (k: FileKind[], kept?: Parameters<typeof uploadPlan>[1]) => uploadPlan(k, kept);
+    it('takes the stock report alone, a daybook with the last master, and refuses a master alone', () => {
+        expect(plan(['stock'], {}).mode).toBe('stock');
+        expect(plan(['master', 'daybook', 'stock'], {}).mode).toBe('full');
+        expect(plan(['master'], kept).ok).toBe(false);
+        expect(plan(['daybook'], {}).ok).toBe(false);
+        expect(plan(['daybook'], kept)).toMatchObject({ ok: true, mode: 'books' });
+        expect(plan(['daybook'], { master: kept.master }).ok).toBe(false);      // no stock loaded yet
+        expect(plan(['daybook', 'stock'], { master: kept.master }).mode).toBe('full');
+        expect(plan([], kept).ok).toBe(false);
+    });
+});
+
+describe('corrections and choices', () => {
+    const e = (o: Partial<Edit>): Edit => ({ kind: 'mrp_missing', product: 'WALKER BOOT', batch: '', ...o });
+    it('keeps one correction per row and drops an emptied one', () => {
+        let edits = mergeEdits([], e({ mrp: 4500 }));
+        edits = mergeEdits(edits, e({ mrp: 4600 }));
+        expect(edits).toEqual([e({ mrp: 4600 })]);
+        expect(mergeEdits(edits, e({}))).toEqual([]);
+    });
+    it('notices unsaved changes, not a different order', () => {
+        const saved = { use: { hsn: 'mediflow' as const }, fillBlanks: false, edits: [e({ mrp: 1 }), e({ product: 'B', mrp: 2 })], picks: 0 };
+        expect(choicesChanged(saved, { hsn: 'mediflow' }, false, [e({ product: 'B', mrp: 2 }), e({ mrp: 1 })], {})).toBe(false);
+        expect(choicesChanged(saved, { hsn: 'marg' }, false, saved.edits, {})).toBe(true);
+        expect(choicesChanged(saved, saved.use, true, saved.edits, {})).toBe(true);
+        expect(choicesChanged(saved, saved.use, false, saved.edits, { gst: { k: { use: 'marg', mediflow: '5%', marg: '12%' } } })).toBe(true);
     });
 });

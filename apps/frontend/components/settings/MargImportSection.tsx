@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileUp, Loader2, Lock, Upload, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, FileUp, Loader2, Lock, Save, Upload, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,18 +11,28 @@ import { useToast } from '@/hooks/use-toast';
 import { apiErrorMessage } from '@/lib/apiError';
 import { cn } from '@/lib/utils';
 import {
-    COMPARE, FILE_HELP, applyImport, blockingIssueCount, downloadImportFile, fetchImportRun, fetchImportState,
-    formatDay, formatValue, isRunning, resumableRun, uploadAnswers, uploadMargFiles,
-    type DownloadKind, type FileKind, type ImportRun, type ImportState, type Preview,
+    COMPARE, FILE_HELP, applyImport, blockingIssueCount, choicesChanged, downloadImportFile, fetchImportRun, fetchImportState,
+    formatDay, formatValue, isRunning, resumableRun, saveChoices, uploadAnswers, uploadMargFiles, uploadPlan,
+    type ChoiceField, type DownloadKind, type Edit, type FileKind, type ImportRun, type ImportState, type Preview, type RowPick, type Use,
 } from '@/lib/margImport';
+import { CorrectionsList, DifferencesPanel, IssueList } from './MargImportReview';
 import { SettingsSectionHeader } from './SettingsSectionHeader';
+
+/** What the user has chosen / corrected on the screen since the last check. */
+interface Review {
+    use: Partial<Record<ChoiceField, Use>>; fillBlanks: boolean; edits: Edit[]; picks: Record<string, Record<string, RowPick>>;
+}
+const reviewOf = (run: ImportRun | null): Review => ({
+    use: { ...(run?.choices?.use ?? {}) }, fillBlanks: !!run?.choices?.fillBlanks, edits: [...(run?.choices?.edits ?? [])], picks: {},
+});
 
 const POLL_MS = 2000;
 const KINDS: FileKind[] = ['master', 'daybook', 'stock'];
 
 /**
- * Settings -> Import from Marg (super admin only). Upload the three Marg files, review what would be loaded next to
- * what MediFlow has now, then import. Nothing is saved until "Import" is confirmed with the outlet's name and password.
+ * Settings -> Import from Marg (super admin only). Upload Marg's files (all three, or only some), review what would be
+ * loaded next to what MediFlow has now, correct values and choose what to keep where MediFlow and Marg differ, then
+ * import. Nothing is saved until "Import" is confirmed with the outlet's name and password.
  */
 export function MargImportSection() {
     const outletId = useOutletId();
@@ -33,6 +43,12 @@ export function MargImportSection() {
     const [sending, setSending] = useState(false);
     const [error, setError] = useState('');
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [review, setReview] = useState<Review>(reviewOf(null));
+
+    // a new check (or another run) starts from what was saved with it
+    const reviewSource = `${run?.id}|${run?.checkedAt}|${run?.status}`;
+    useEffect(() => { setReview(reviewOf(run)); }, [reviewSource]);   // eslint-disable-line react-hooks/exhaustive-deps
+    const dirty = run?.status === 'checked' && choicesChanged(run.choices, review.use, review.fillBlanks, review.edits, review.picks);
 
     const loadState = useCallback(async () => {
         if (!outletId) return;
@@ -73,12 +89,14 @@ export function MargImportSection() {
         return () => { stop = true; clearTimeout(timer.current); };
     }, [running, runId, outletId, loadState, toast]);
 
+    const plan = uploadPlan(KINDS.filter((k) => chosen[k]), state?.kept);
+
     async function check() {
-        if (!KINDS.every((k) => chosen[k])) return;
+        if (!plan.ok) return;
         setSending(true);
         setError('');
         try {
-            const r = await uploadMargFiles(outletId, chosen as Record<FileKind, File>);
+            const r = await uploadMargFiles(outletId, chosen);
             setRun(r);
             setChosen({});
         } catch (e) {
@@ -97,6 +115,20 @@ export function MargImportSection() {
             toast({ title: 'Answers read', description: 'The files are checked again with the shop\'s answers.' });
         } catch (e) {
             setError(apiErrorMessage(e, 'The form could not be read.'));
+        } finally {
+            setSending(false);
+        }
+    }
+
+    async function saveReview() {
+        if (!run) return;
+        setSending(true);
+        setError('');
+        try {
+            setRun(await saveChoices(outletId, run.id, review));
+            toast({ title: 'Saved', description: 'The files are checked again with your choices.' });
+        } catch (e) {
+            setError(apiErrorMessage(e, 'Your choices could not be saved.'));
         } finally {
             setSending(false);
         }
@@ -146,14 +178,33 @@ export function MargImportSection() {
                         </div>
                     )}
 
-                    {run && <RunPanel run={run} outletName={state.outlet.name} sending={sending}
-                        onImport={() => setConfirmOpen(true)} onDownload={download} onAnswers={sendAnswers} canImport={!locked} />}
+                    {run && <RunPanel run={run} outletId={outletId} outletName={state.outlet.name} sending={sending}
+                        onImport={() => setConfirmOpen(true)} onDownload={download} onAnswers={sendAnswers} canImport={!locked && !dirty}
+                        review={review} onReview={setReview} />}
+
+                    {dirty && (
+                        <div className="sticky bottom-2 z-10 flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 shadow-sm">
+                            <p className="flex-1 text-sm text-amber-900">You changed choices or values. Save them and the files are checked again (about a minute). Import waits until then.</p>
+                            <div className="flex gap-2">
+                                <Button variant="outline" onClick={() => setReview(reviewOf(run))} disabled={sending}>Undo</Button>
+                                <Button onClick={saveReview} disabled={sending}>
+                                    {sending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} Save and check again
+                                </Button>
+                            </div>
+                        </div>
+                    )}
 
                     {showPicker && (
                         <section className="rounded-lg border p-4 space-y-4">
                             <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                                {run ? 'Check new files' : 'Step 1: choose the three Marg files'}
+                                {run ? 'Check new files' : 'Step 1: choose the Marg files'}
                             </h3>
+                            <p className="text-xs text-muted-foreground">
+                                All three files load everything. Only the stock report replaces only the stock. The daybook (with the master file, or
+                                the last import&apos;s) replaces customers, ledgers and bills.
+                                {state.kept?.master && <> Kept from the last import: master file ({formatDay(state.kept.master.date)})
+                                    {state.kept.stock && <>, stock report ({formatDay(state.kept.stock.date)})</>}.</>}
+                            </p>
                             <div className="grid gap-3 sm:grid-cols-3">
                                 {KINDS.map((k) => (
                                     <div key={k} className="space-y-1 min-w-0">
@@ -164,7 +215,10 @@ export function MargImportSection() {
                                     </div>
                                 ))}
                             </div>
-                            <Button className="w-full sm:w-auto" disabled={sending || state.busy || !KINDS.every((k) => chosen[k])} onClick={check}>
+                            {KINDS.some((k) => chosen[k]) && (
+                                <p className={cn('text-sm', plan.ok ? 'text-slate-700' : 'text-amber-800')}>{plan.words}</p>
+                            )}
+                            <Button className="w-full sm:w-auto" disabled={sending || state.busy || !plan.ok} onClick={check}>
                                 {sending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Upload className="w-4 h-4 mr-2" />}
                                 Check files
                             </Button>
@@ -193,9 +247,10 @@ export function MargImportSection() {
     );
 }
 
-function RunPanel({ run, outletName, sending, canImport, onImport, onDownload, onAnswers }: {
-    run: ImportRun; outletName: string; sending: boolean; canImport: boolean;
+function RunPanel({ run, outletId, outletName, sending, canImport, onImport, onDownload, onAnswers, review, onReview }: {
+    run: ImportRun; outletId: string; outletName: string; sending: boolean; canImport: boolean;
     onImport: () => void; onDownload: (k: DownloadKind) => void; onAnswers: (f: File) => void;
+    review: Review; onReview: (r: Review) => void;
 }) {
     if (isRunning(run.status)) {
         return (
@@ -226,6 +281,25 @@ function RunPanel({ run, outletName, sending, canImport, onImport, onDownload, o
                 </div>
             )}
             {p && <PreviewPanel preview={p} done={run.status === 'done'} />}
+            {p && run.status === 'checked' && Object.keys(p.problems.issues).length > 0 && (
+                <section className="rounded-lg border p-4 space-y-3">
+                    <div>
+                        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">To fix</h3>
+                        <p className="text-xs text-muted-foreground mt-1">Type the right value in a row, or send the shop form and upload it back.</p>
+                    </div>
+                    {Object.entries(p.problems.issues).map(([kind, g]) => (
+                        <IssueList key={kind} kind={kind} group={g} edits={review.edits} onEdits={(edits) => onReview({ ...review, edits })} />
+                    ))}
+                    <CorrectionsList edits={review.edits} onEdits={(edits) => onReview({ ...review, edits })} />
+                </section>
+            )}
+            {p && run.status === 'checked' && p.mode !== 'books' && (
+                <DifferencesPanel outletId={outletId} runId={run.id} groups={p.problems.differences ?? {}} filled={p.problems.filled ?? {}} fillForced={p.problems.fillForced}
+                    use={review.use} onUse={(f, u) => onReview({ ...review, use: { ...review.use, [f]: u } })}
+                    fillBlanks={review.fillBlanks} onFillBlanks={(v) => onReview({ ...review, fillBlanks: v })}
+                    picks={review.picks}
+                    onPick={(f, key, pk) => onReview({ ...review, picks: { ...review.picks, [f]: { ...(review.picks[f] ?? {}), [key]: pk } } })} />
+            )}
             {p && (
                 <section className="rounded-lg border p-4 space-y-3">
                     <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Lists for the shop and the accountant</h3>
@@ -262,7 +336,8 @@ function RunPanel({ run, outletName, sending, canImport, onImport, onDownload, o
                         Import into {outletName}
                     </Button>
                     <p className="text-xs text-muted-foreground">
-                        Importing replaces this outlet&apos;s stock, customers, suppliers, ledgers and bills with the Marg data above.
+                        {canImport ? <>Importing replaces this outlet&apos;s data with the Marg data above ({(run.modeWords || '').toLowerCase()}).</>
+                            : 'Save your changes first (the bar below), then import.'}
                     </p>
                 </div>
             )}
@@ -277,8 +352,25 @@ function PreviewPanel({ preview, done }: { preview: Preview; done: boolean }) {
     return (
         <div className="space-y-4">
             <p className="text-sm text-slate-600">
-                Marg company <b>{preview.company}</b> · stock as on <b>{formatDay(preview.stockDate)}</b> · bills from {formatDay(preview.period.from)}
+                Marg company <b>{preview.company}</b>{preview.stockDate && <> · stock as on <b>{formatDay(preview.stockDate)}</b></>} · bills from {formatDay(preview.period.from)}
             </p>
+            {preview.modeWords && (
+                <p className="text-sm rounded-md bg-muted/50 px-3 py-2">
+                    <b>What is loaded:</b> {preview.modeWords}.
+                    {preview.reused && Object.keys(preview.reused).length > 0 && (
+                        <> Taken from the last import: {Object.entries(preview.reused).map(([k, d]) => `${k === 'stock' ? 'stock report' : `${k} file`} (${formatDay(d)})`).join(', ')}.</>
+                    )}
+                </p>
+            )}
+            {pr.shorterBooks && (
+                <div className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                    <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                    <p>
+                        This daybook has <b>{pr.shorterBooks.margBills}</b> sale bills from {formatDay(pr.shorterBooks.margFrom)}; MediFlow holds <b>{pr.shorterBooks.nowBills}</b> from {formatDay(pr.shorterBooks.nowFrom)}.
+                        Importing replaces them, so bills missing from this daybook will be gone. Export the daybook from 1 April if that is not what you want.
+                    </p>
+                </div>
+            )}
 
             <section className="rounded-lg border overflow-hidden">
                 <div className="overflow-x-auto">
@@ -310,26 +402,14 @@ function PreviewPanel({ preview, done }: { preview: Preview; done: boolean }) {
                 </div>
             </section>
 
-            {(issues.length > 0 || fixes.length > 0 || pr.batchesWithoutSupplier > 0) && (
+            {((done && issues.length > 0) || fixes.length > 0 || pr.batchesWithoutSupplier > 0 || pr.notes.length > 0) && (
                 <section className="rounded-lg border p-4 space-y-3">
                     <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Things to know</h3>
-                    {issues.map(([kind, g]) => (
-                        <details key={kind} className="rounded-md border">
-                            <summary className="flex items-center gap-2 cursor-pointer px-3 py-2 text-sm list-none">
-                                {g.blocksBilling ? <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" /> : <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0" />}
-                                <span className="flex-1 min-w-0">{g.label}{g.blocksBilling && <span className="text-amber-700"> (cannot be billed until fixed)</span>}</span>
-                                <span className="font-semibold tabular-nums">{g.count}</span>
-                            </summary>
-                            <ul className="max-h-64 overflow-y-auto border-t divide-y text-xs">
-                                {g.rows.map((r, i) => (
-                                    <li key={i} className="px-3 py-1.5">
-                                        <span className="font-medium">{r.product}</span>{r.batch && <span className="text-muted-foreground"> · {r.batch}</span>}
-                                        <span className="block text-muted-foreground">{r.detail}</span>
-                                    </li>
-                                ))}
-                                {g.count > g.rows.length && <li className="px-3 py-1.5 text-muted-foreground">…and {g.count - g.rows.length} more (see the full stock check).</li>}
-                            </ul>
-                        </details>
+                    {done && issues.map(([kind, g]) => (
+                        <p key={kind} className="text-sm flex justify-between gap-3">
+                            <span>{g.label}{g.blocksBilling && <span className="text-amber-700"> (cannot be billed until fixed)</span>}</span>
+                            <span className="tabular-nums">{g.count}</span>
+                        </p>
                     ))}
                     {fixes.map((f) => (
                         <p key={f.label} className="text-sm flex justify-between gap-3">
@@ -337,6 +417,12 @@ function PreviewPanel({ preview, done }: { preview: Preview; done: boolean }) {
                             <span className="tabular-nums whitespace-nowrap">{f.count}{f.amount ? ` · ${formatValue(f.amount, true)}` : ''}</span>
                         </p>
                     ))}
+                    {pr.notes.length > 0 && (
+                        <ul className="list-disc pl-5 text-sm space-y-1 text-slate-700">
+                            {pr.notes.slice(0, 8).map((n, i) => <li key={i}>{n}</li>)}
+                            {pr.notes.length > 8 && <li className="text-muted-foreground">…and {pr.notes.length - 8} more in the full stock check.</li>}
+                        </ul>
+                    )}
                     {pr.batchesWithoutSupplier > 0 && (
                         <p className="text-sm">{pr.batchesWithoutSupplier} batches have no supplier in Marg (they are loaded without one).</p>
                     )}
@@ -348,24 +434,26 @@ function PreviewPanel({ preview, done }: { preview: Preview; done: boolean }) {
 
 function ConfirmImport({ open, onClose, outletName, preview, onConfirm }: {
     open: boolean; onClose: () => void; outletName: string; preview: Preview;
-    onConfirm: (p: { confirm: string; password: string; acceptOpenIssues: boolean }) => Promise<void>;
+    onConfirm: (p: { confirm: string; password: string; acceptOpenIssues: boolean; acceptShorterBooks: boolean }) => Promise<void>;
 }) {
     const [name, setName] = useState('');
     const [password, setPassword] = useState('');
     const [accept, setAccept] = useState(false);
+    const [acceptShorter, setAcceptShorter] = useState(false);
+    const shorter = preview.problems.shorterBooks;
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const blocking = blockingIssueCount(preview.problems);
 
-    useEffect(() => { if (open) { setName(''); setPassword(''); setAccept(false); setError(''); } }, [open]);
+    useEffect(() => { if (open) { setName(''); setPassword(''); setAccept(false); setAcceptShorter(false); setError(''); } }, [open]);
 
-    const ready = name === outletName && password.length > 0 && (blocking === 0 || accept) && !busy;
+    const ready = name === outletName && password.length > 0 && (blocking === 0 || accept) && (!shorter || acceptShorter) && !busy;
 
     async function submit() {
         setBusy(true);
         setError('');
         try {
-            await onConfirm({ confirm: name, password, acceptOpenIssues: accept });
+            await onConfirm({ confirm: name, password, acceptOpenIssues: accept, acceptShorterBooks: acceptShorter });
         } catch (e) {
             setError(apiErrorMessage(e, 'The import could not start.'));
         } finally {
@@ -383,10 +471,18 @@ function ConfirmImport({ open, onClose, outletName, preview, onConfirm }: {
             </>}>
             <ModalSection title="What happens">
                 <p className="text-sm text-slate-600">
-                    This outlet&apos;s stock, customers, suppliers, ledgers and bills are replaced with the Marg data you reviewed.
-                    Other outlets are not touched. If anything goes wrong, nothing is changed.
+                    {preview.modeWords ? `${preview.modeWords}: replaced with the Marg data you reviewed.` : 'This outlet\'s data is replaced with the Marg data you reviewed.'}
+                    {' '}Other outlets are not touched. If anything goes wrong, nothing is changed.
                 </p>
             </ModalSection>
+            {shorter && (
+                <ModalSection title="Fewer bills">
+                    <label className="flex gap-2 text-sm items-start">
+                        <input type="checkbox" className="mt-1" checked={acceptShorter} onChange={(e) => setAcceptShorter(e.target.checked)} />
+                        <span>Replace MediFlow&apos;s {shorter.nowBills} sale bills with the daybook&apos;s {shorter.margBills}.</span>
+                    </label>
+                </ModalSection>
+            )}
             {blocking > 0 && (
                 <ModalSection title="Open items">
                     <label className="flex gap-2 text-sm items-start">

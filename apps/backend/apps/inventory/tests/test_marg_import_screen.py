@@ -404,8 +404,12 @@ def test_which_files_may_come_alone(shop):
 @pytest.mark.django_db
 def test_stock_only_loads_the_stock_and_nothing_else(shop):
     outlet, boss, client, _ = shop
+    catalogue('KNEE CAP L', hsn_code='9021', gst_rate=D('5'))
     run = upload(client, outlet, only=('stock',)).json()
     assert run['mode'] == 'stock' and run['status'] == 'checked', run['error']
+    # no master file anywhere: HSN / GST come from MediFlow's products (only WALKER BOOT, a new product, has none)
+    assert run['preview']['problems']['issues']['tax_missing']['count'] == 1
+    assert run['preview']['problems']['notes'][0].startswith('No master file')
     assert run['preview']['marg']['saleBills'] == 0 and run['preview']['marg']['batches'] == 2
     assert not run['files']['accountant']
     assert apply(client, run['id'], outlet).json()['status'] == 'done'
