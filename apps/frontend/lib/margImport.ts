@@ -41,12 +41,15 @@ export interface Problems {
 export interface DifferenceGroup { label: string; count: number; unchosen: number; useMediflow: number }
 export interface ShorterBooks { nowBills: number; nowFrom: string | null; margBills: number; margFrom: string | null }
 
-export type ImportMode = 'full' | 'stock' | 'books';
+export type ImportMode = 'full' | 'stock' | 'books' | 'update_stock';
 
 export interface Preview {
     company: string; stockDate: string | null; period: { from: string; to: string };
     mode?: ImportMode; modeWords?: string; reused?: Partial<Record<FileKind, string>>;
     now: Snapshot; marg: Snapshot; locked: string; problems: Problems;
+    // a stock update (mode 'update_stock') carries these instead of now / marg / problems
+    stock?: import('@/lib/margStockUpdate').StockSummary; notes?: string[];
+    result?: { changed: number; added: number; productsCreated: number; stockNow: import('@/lib/margStockUpdate').StockTotals };
 }
 
 /** Where MediFlow and Marg disagree: which side to load. Unset = the loader's own rule (see DEFAULT_USE). */
@@ -62,7 +65,7 @@ export interface Edit {
     mrp?: number; cost?: number; loose?: number; stock?: number; hsn?: string; gst?: number;
 }
 
-export interface SavedChoices { use: Partial<Record<ChoiceField, Use>>; fillBlanks: boolean; edits: Edit[]; picks: number }
+export interface SavedChoices { use: Partial<Record<ChoiceField, Use>>; fillBlanks: boolean; edits: Edit[]; picks: number; bulk?: string }
 
 export interface DifferenceRow {
     field: ChoiceField | 'size'; key: string; product: string; batch: string; mediflow: string; marg: string;
@@ -281,8 +284,9 @@ export async function fetchImportRun(outletId: string, runId: string): Promise<I
 }
 
 /** Send the chosen files; the server starts the check and answers with the new run. */
-export async function uploadMargFiles(outletId: string, chosen: Partial<Record<FileKind, File>>): Promise<ImportRun> {
+export async function uploadMargFiles(outletId: string, chosen: Partial<Record<FileKind, File>>, kind: 'replace' | 'update' = 'replace'): Promise<ImportRun> {
     const body = new FormData();
+    if (kind === 'update') body.append('kind', 'update');
     for (const kind of ['master', 'daybook', 'stock'] as FileKind[]) {
         const file = chosen[kind];
         if (file) body.append(kind, await packFile(file), `${file.name}.gz`);

@@ -16,6 +16,7 @@ import {
     type ChoiceField, type DownloadKind, type Edit, type FileKind, type ImportRun, type ImportState, type Preview, type RowPick, type Use,
 } from '@/lib/margImport';
 import { CorrectionsList, DifferencesPanel, IssueList } from './MargImportReview';
+import { MargStockUpdate } from './MargStockUpdate';
 import { SettingsSectionHeader } from './SettingsSectionHeader';
 
 /** What the user has chosen / corrected on the screen since the last check. */
@@ -44,6 +45,8 @@ export function MargImportSection() {
     const [error, setError] = useState('');
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [review, setReview] = useState<Review>(reviewOf(null));
+    // what the user came to do: add Marg's stock to what the outlet has, or replace the outlet's data (a new outlet)
+    const [task, setTask] = useState<'update' | 'replace' | null>(null);
 
     // a new check (or another run) starts from what was saved with it
     const reviewSource = `${run?.id}|${run?.checkedAt}|${run?.status}`;
@@ -54,16 +57,20 @@ export function MargImportSection() {
         if (!outletId) return;
         try {
             const s = await fetchImportState(outletId);
-            setState(s);
             // pick up a check that is still running or waiting to be imported (e.g. after a page reload)
             const open = resumableRun(s);
+            // open on what is in progress; else a locked outlet (already working in MediFlow) can only be updated
+            const modeOf = (r: ImportRun) => (r.mode === 'update_stock' ? 'update' : 'replace') as 'update' | 'replace';
+            const inProgress = open && (isRunning(open.status) || open.status === 'checked');
+            setTask((t) => t ?? (inProgress ? modeOf(open) : s.locked ? 'update' : open ? modeOf(open) : 'replace'));
             if (open) setRun(await fetchImportRun(outletId, open.id));
+            setState(s);
         } catch (e) {
             setError(apiErrorMessage(e, 'Could not load the import screen.'));
         }
     }, [outletId]);
 
-    useEffect(() => { setRun(null); setState(null); loadState(); }, [loadState]);
+    useEffect(() => { setRun(null); setState(null); setTask(null); loadState(); }, [loadState]);
 
     // poll while the server works on the run
     const running = isRunning(run?.status);
@@ -79,7 +86,10 @@ export function MargImportSection() {
                 setRun(r);
                 if (!isRunning(r.status)) {
                     loadState();
-                    if (r.status === 'done') toast({ title: 'Import finished', description: 'The Marg data is now in MediFlow.' });
+                    if (r.status === 'done') {
+                        toast(r.mode === 'update_stock' ? { title: 'Stock updated', description: 'Only the changes you chose were made.' }
+                            : { title: 'Import finished', description: 'The Marg data is now in MediFlow.' });
+                    }
                     return;
                 }
             } catch { /* a missed poll is retried */ }
@@ -143,15 +153,17 @@ export function MargImportSection() {
         }
     }
 
-    const locked = state?.locked || run?.preview?.locked || '';
-    const showPicker = !locked && (!run || run.status === 'done' || run.status === 'failed' || run.status === 'checked');
+    const updateRun = run?.mode === 'update_stock' ? run : null;
+    const replaceRun = run && run.mode !== 'update_stock' ? run : null;
+    const locked = state?.locked || replaceRun?.preview?.locked || '';
+    const showPicker = !locked && (!replaceRun || replaceRun.status === 'done' || replaceRun.status === 'failed' || replaceRun.status === 'checked');
 
     return (
         <div>
             <SettingsSectionHeader
                 icon={<FileUp />}
                 title="Import from Marg"
-                description="Load stock, customers, suppliers, ledgers and this year's bills from Marg. You see everything before anything is saved."
+                description="Bring your Marg data into MediFlow. You see everything before anything is saved."
             />
 
             {!state && !error && <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>}
@@ -164,12 +176,16 @@ export function MargImportSection() {
                         </p>
                     )}
 
-                    {locked && (
-                        <div className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                            <Lock className="w-4 h-4 mt-0.5 shrink-0" />
-                            <p>{locked}</p>
+                    <section className="space-y-2">
+                        <h3 className="text-base font-semibold">What do you want to do?</h3>
+                        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="What do you want to do">
+                            <TaskCard on={task === 'update'} onClick={() => setTask('update')} title="Update stock"
+                                text="Bring Marg's stock report into this outlet. Nothing is deleted: you see every difference and choose what changes." />
+                            <TaskCard on={task === 'replace'} onClick={() => setTask('replace')} title="Replace everything"
+                                text={locked ? 'Not possible here: this outlet already has its own bills and data.' : 'For a new outlet: loads Marg\'s stock, customers, suppliers, ledgers and bills.'}
+                                muted={!!locked} />
                         </div>
-                    )}
+                    </section>
 
                     {error && (
                         <div className="flex gap-3 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800" role="alert">
@@ -178,10 +194,22 @@ export function MargImportSection() {
                         </div>
                     )}
 
-                    {run && <RunPanel run={run} outletId={outletId} outletName={state.outlet.name} sending={sending}
+                    {task === 'update' && (
+                        <MargStockUpdate outletId={outletId} outletName={state.outlet.name} state={state} run={updateRun}
+                            onRun={setRun} onDone={() => { loadState(); }} />
+                    )}
+
+                    {task === 'replace' && <>
+                    {locked && (
+                        <div className="flex gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                            <Lock className="w-4 h-4 mt-0.5 shrink-0" />
+                            <p>{locked} To bring Marg&apos;s stock in without deleting anything, use <b>Update stock</b>.</p>
+                        </div>
+                    )}
+
+                    {replaceRun && <RunPanel run={replaceRun} outletId={outletId} outletName={state.outlet.name} sending={sending}
                         onImport={() => setConfirmOpen(true)} onDownload={download} onAnswers={sendAnswers} canImport={!locked && !dirty}
                         review={review} onReview={setReview} />}
-
                     {dirty && (
                         <div className="sticky bottom-2 z-10 flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 shadow-sm">
                             <p className="flex-1 text-sm text-amber-900">You changed choices or values. Save them and the files are checked again (about a minute). Import waits until then.</p>
@@ -226,15 +254,17 @@ export function MargImportSection() {
                         </section>
                     )}
 
+                    </>}
+
                     <History runs={state.runs} />
                 </div>
             )}
 
-            {run && run.preview && state && (
+            {replaceRun && replaceRun.preview && state && (
                 <ConfirmImport open={confirmOpen} onClose={() => setConfirmOpen(false)} outletName={state.outlet.name}
-                    preview={run.preview}
+                    preview={replaceRun.preview}
                     onConfirm={async (payload) => {
-                        const r = await applyImport(outletId, run.id, payload);
+                        const r = await applyImport(outletId, replaceRun.id, payload);
                         setConfirmOpen(false);
                         setRun(r);
                         if (r.status === 'done') {
@@ -244,6 +274,20 @@ export function MargImportSection() {
                     }} />
             )}
         </div>
+    );
+}
+
+function TaskCard({ on, onClick, title, text, muted }: { on: boolean; onClick: () => void; title: string; text: string; muted?: boolean }) {
+    return (
+        <button type="button" role="radio" aria-checked={on} onClick={onClick}
+            className={cn('rounded-lg border-2 p-4 text-left transition-colors', on ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted',
+                muted && !on && 'opacity-70')}>
+            <span className="flex items-center gap-2 font-semibold">
+                <span className={cn('w-4 h-4 rounded-full border-2 shrink-0', on ? 'border-primary bg-primary' : 'border-muted-foreground')} />
+                {title}
+            </span>
+            <span className="block text-sm text-muted-foreground mt-1">{text}</span>
+        </button>
     );
 }
 

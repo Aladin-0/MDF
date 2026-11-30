@@ -113,6 +113,7 @@ def run_json(run, detail=False) -> dict:
         ch = run.choices or {}
         out.update(progress=R.progress_of(run.id), preview=run.preview or None, hasAnswers=bool(run.answers_gz), reused=run.reused or {},
                    choices={'use': ch.get('use') or {}, 'fillBlanks': bool(ch.get('fillBlanks')), 'edits': ch.get('edits') or [],
+                            'bulk': ch.get('bulk') or 'keep',
                             'picks': sum(len(v) for v in (ch.get('picks') or {}).values())},
                    files={'shop': bool(run.shop_form), 'accountant': bool(run.accountant_form), 'report': bool(run.report_xlsx)})
     return out

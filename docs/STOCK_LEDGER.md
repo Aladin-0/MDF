@@ -89,6 +89,13 @@ docker exec mediflow_backend python manage.py repair_stock_ledger --apply --corr
 Admins can also repair the SAFE states from the page (`POST /stockledger/health/`, confirmed with their own password; a wrong one is
 a 400, never a 401, which would sign them out; 5 wrong in 15 minutes lock it). Managers see the banner; nobody below manager does.
 
+## "Update from Marg" rows
+
+Settings -> Import from Marg -> **Update stock** writes one `ADJUSTMENT_IN` / `ADJUSTMENT_OUT` row per batch it changes, voucher type
+`Update from Marg`, voucher number `MARG-<run>`, party "Update from Marg (stock report of <date>)", at the batch's purchase rate, with
+`gst_record=False` (bringing a count in line with Marg is not a loss of goods, so no GST write-off record) and `open_if_missing` before it.
+A batch only Marg had is created empty and gets its stock through the same kind of row. No profit figure moves (no OPENING rows).
+
 ## Tests
 Backend `apps/inventory/tests/test_ledger_health.py`, `test_stock_ledger_api.py`, `test_batch_trace.py`, `test_adjustment_units.py`; frontend
 `components/stockledger/__tests__/*`, `lib/__tests__/stockLedger.test.ts`, `components/expiry/__tests__/AssignSupplierDialog.test.tsx`.

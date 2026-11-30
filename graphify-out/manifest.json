@@ -1998,9 +1998,9 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "apps/backend/apps/inventory/models.py": {
-    "mtime": 1796042037.1447895,
-    "seen": 1796043004.7248087,
-    "ast_hash": "650789b6174d111451dc6f94cd213776",
+    "mtime": 1796045584.0151381,
+    "seen": 1796046517.2461755,
+    "ast_hash": "ad63b13f8528d250a1c9ea0346e835fb",
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/serializers.py": {
@@ -2082,9 +2082,9 @@
     "semantic_hash": "17d9c01ef0311726e69e9301659315a7"
   },
   "apps/backend/apps/inventory/urls.py": {
-    "mtime": 1796042037.1453197,
-    "seen": 1796043004.7248409,
-    "ast_hash": "93359b3dc41cee9dccae5634707b494c",
+    "mtime": 1796045493.8398497,
+    "seen": 1796046517.2462103,
+    "ast_hash": "3c72d7e0693c78fc6f3edb234fd598fa",
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/utils.py": {
@@ -5502,9 +5502,9 @@
     "semantic_hash": ""
   },
   "PROJECT_MAP.md": {
-    "mtime": 1796042039.716989,
-    "seen": 1796043004.7259893,
-    "ast_hash": "f85e07cf698b37c9324367036ec0accd",
+    "mtime": 1796046498.2702255,
+    "seen": 1796046517.2475,
+    "ast_hash": "995858ec315fb3f2cd4cca9c4631d460",
     "semantic_hash": ""
   },
   "apps/backend/apps/reports/tests/tests_purchase_reports_db.py": {
@@ -5574,9 +5574,9 @@
     "semantic_hash": ""
   },
   "docs/DEPLOYMENT_GUIDE.md": {
-    "mtime": 1796042018.1765664,
-    "seen": 1796043004.7260041,
-    "ast_hash": "036fb79d17e06e7d9b6cc6f0dd53c72d",
+    "mtime": 1796043603.2172422,
+    "seen": 1796046517.24752,
+    "ast_hash": "9aa2fa55c0cb3382f04f8c037a9b7007",
     "semantic_hash": ""
   },
   "apps/backend/apps/core/management/commands/dump_permission_matrix.py": {
@@ -7398,9 +7398,9 @@
     "semantic_hash": ""
   },
   "docs/STOCK_LEDGER.md": {
-    "mtime": 1795415871.570158,
-    "seen": 1796043004.72603,
-    "ast_hash": "ecb21926a11e5db5e6383154fdf5f50f",
+    "mtime": 1796046498.2716372,
+    "seen": 1796046517.247551,
+    "ast_hash": "a9e5763e243bc9d868f370a8341d2d09",
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/ledger_export.py": {
@@ -8118,15 +8118,15 @@
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/marg_import/run.py": {
-    "mtime": 1796042039.7173588,
-    "seen": 1796043004.7247603,
-    "ast_hash": "70e0ccdbb330a9e0f5a56236c9517076",
+    "mtime": 1796045463.25411,
+    "seen": 1796046517.2461202,
+    "ast_hash": "59e59923b47af66353bb74475c2a34c3",
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/marg_import_views.py": {
-    "mtime": 1796042039.7175202,
-    "seen": 1796043004.7247622,
-    "ast_hash": "5dcafb9f5981cb5e160c37749fba74c0",
+    "mtime": 1796045808.1013856,
+    "seen": 1796046517.246125,
+    "ast_hash": "5f8950082ba26fd825f7c957150b9990",
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/migrations/0033_marg_import_run.py": {
@@ -8142,9 +8142,9 @@
     "semantic_hash": ""
   },
   "apps/backend/apps/inventory/tests/test_marg_import_screen.py": {
-    "mtime": 1796042039.7176852,
-    "seen": 1796043004.72483,
-    "ast_hash": "79a466b543d6ed7713991ffd16633d9b",
+    "mtime": 1796045662.410012,
+    "seen": 1796046517.2461984,
+    "ast_hash": "36289ab01496d0e403b7916efe451d2f",
     "semantic_hash": ""
   },
   "apps/backend/apps/reports/tests/test_gst_end_to_end.py": {
@@ -8160,9 +8160,9 @@
     "semantic_hash": ""
   },
   "apps/frontend/components/settings/MargImportSection.tsx": {
-    "mtime": 1796042039.718048,
-    "seen": 1796043004.7255769,
-    "ast_hash": "98470546568608cd6be8111ec43b9d42",
+    "mtime": 1796046106.8036542,
+    "seen": 1796046517.247043,
+    "ast_hash": "6833c44feb37ed665760137caccc9191",
     "semantic_hash": ""
   },
   "apps/frontend/lib/__tests__/margImport.test.ts": {
@@ -8172,9 +8172,9 @@
     "semantic_hash": ""
   },
   "apps/frontend/lib/margImport.ts": {
-    "mtime": 1796042039.7181969,
-    "seen": 1796043004.725828,
-    "ast_hash": "d222a60f8dbc2e8feebd2fcd26063089",
+    "mtime": 1796045808.1017296,
+    "seen": 1796046517.247333,
+    "ast_hash": "4fd5f3c786cdca62f2219f092d7e5fc3",
     "semantic_hash": ""
   },
   "scripts/consolidate_sai_ledgers.py": {
@@ -8205,6 +8205,36 @@
     "mtime": 1792400599.5178022,
     "seen": 1796043004.7259843,
     "ast_hash": "72ec6701f0df67f46790ca8d983e9b64",
+    "semantic_hash": ""
+  },
+  "apps/backend/apps/inventory/marg_import/stock_update.py": {
+    "mtime": 1796045624.245273,
+    "seen": 1796046517.2461233,
+    "ast_hash": "eec08c557fc0db8f3fbcf9b2b254fafb",
+    "semantic_hash": ""
+  },
+  "apps/backend/apps/inventory/migrations/0034_marg_import_update_mode.py": {
+    "mtime": 1796045585.4595904,
+    "seen": 1796046517.2461727,
+    "ast_hash": "400970ecdef8f8191887f9e03b0aa7fc",
+    "semantic_hash": ""
+  },
+  "apps/frontend/components/settings/MargStockUpdate.tsx": {
+    "mtime": 1796046114.2840536,
+    "seen": 1796046517.247044,
+    "ast_hash": "5dc996588da9bae4b13f7d3676566169",
+    "semantic_hash": ""
+  },
+  "apps/frontend/lib/__tests__/margStockUpdate.test.ts": {
+    "mtime": 1796045947.2959616,
+    "seen": 1796046517.2472732,
+    "ast_hash": "cfde01fc75e2ba237c4bb05696dbdb37",
+    "semantic_hash": ""
+  },
+  "apps/frontend/lib/margStockUpdate.ts": {
+    "mtime": 1796045795.143019,
+    "seen": 1796046517.2473342,
+    "ast_hash": "146c0e6073b94655b191d6166bdf55e6",
     "semantic_hash": ""
   },
   "package-lock.json": {
