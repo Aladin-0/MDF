@@ -389,7 +389,7 @@ class MargImportRun(models.Model):
     company = models.CharField(max_length=255, blank=True, default='', help_text="Marg's company name in the files")
     stock_date = models.DateField(null=True, blank=True, help_text='The day of the stock report')
     files_sha256 = models.CharField(max_length=64, blank=True, default='')
-    mode = models.CharField(max_length=8, default='full', help_text='full / stock (stock report only) / books (daybook, no stock)')
+    mode = models.CharField(max_length=20, default='full', help_text='full / stock (stock report only) / books (daybook, no stock) / update_stock (adds, deletes nothing)')
     reused = models.JSONField(default=dict, blank=True, help_text='Files not uploaded this time, taken from an earlier import: kind -> its date')
     master_gz = models.BinaryField(null=True, blank=True)
     daybook_gz = models.BinaryField(null=True, blank=True)

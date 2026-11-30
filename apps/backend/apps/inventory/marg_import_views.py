@@ -118,11 +118,15 @@ def run_json(run, detail=False) -> dict:
     return out
 
 
-def _kept(outlet) -> dict:
-    """The newest imported copy of each file kind: what a partial upload can lean on. kind -> {'id', 'date'}."""
+def _kept(outlet, updates_too=False) -> dict:
+    """
+    The newest imported copy of each file kind: what a partial upload can lean on. kind -> {'id', 'date'}. Only imports
+    that replaced the outlet's data count (a stock update brings no books), unless `updates_too` (a stock update itself).
+    """
     out = {}
+    modes = (*R.REPLACING, R.UPDATE_STOCK) if updates_too else R.REPLACING
     for kind in ('master', 'stock'):
-        r = (MargImportRun.objects.filter(outlet=outlet, status=MargImportRun.DONE, **{f'{kind}_gz__isnull': False})
+        r = (MargImportRun.objects.filter(outlet=outlet, status=MargImportRun.DONE, mode__in=modes, **{f'{kind}_gz__isnull': False})
              .order_by('-applied_at').values('id', 'applied_at', 'reused').first())
         if r:       # a run that borrowed the file carries the date of the import that brought it
             out[kind] = {'id': str(r['id']), 'date': (r['reused'] or {}).get(kind) or r['applied_at'].date().isoformat()}
@@ -247,9 +251,11 @@ class MargImportView(APIView):
             return _bad('Outlet not found', 'OUTLET_NOT_FOUND', status.HTTP_404_NOT_FOUND)
         if _busy(outlet):
             return _bad('An import of this outlet is already running. Please wait for it to finish.', 'BUSY', status.HTTP_409_CONFLICT)
-        locked = R.lock_reason(outlet)
-        if locked:          # even a check would delete and reload this outlet's books inside a transaction
-            return _bad(locked, 'LOCKED', status.HTTP_409_CONFLICT)
+        update = (request.query_params.get('kind') or request.data.get('kind') or '') == 'update'
+        if not update:
+            locked = R.lock_reason(outlet)
+            if locked:          # even a check would delete and reload this outlet's books inside a transaction
+                return _bad(locked, 'LOCKED', status.HTTP_409_CONFLICT)
         raw = {}
         for field, label in (('master', 'master'), ('daybook', 'daybook'), ('stock', 'stock report')):
             f = request.FILES.get(field)
@@ -261,11 +267,18 @@ class MargImportView(APIView):
                 return _bad(str(e), 'BAD_FILE')
             except Exception:
                 return _bad(f'The {label} file could not be read. Please export it again from Marg.', 'BAD_FILE')
-        kept = _kept(outlet)
-        try:
-            mode, reuse = _mode(set(raw), kept)
-        except files.MargFileError as e:
-            return _bad(str(e), 'FILE_MISSING')
+        kept = _kept(outlet, updates_too=update)
+        if update:      # a stock update: the stock report, with the master for Marg's pack sizes (this one or the last)
+            if 'stock' not in raw:
+                return _bad('Please choose the stock report.', 'FILE_MISSING')
+            if 'daybook' in raw:
+                return _bad('A stock update takes the stock report (and the master file). The daybook is not used here.', 'FILE_MISSING')
+            mode, reuse = R.UPDATE_STOCK, ([] if 'master' in raw or 'master' not in kept else ['master'])
+        else:
+            try:
+                mode, reuse = _mode(set(raw), kept)
+            except files.MargFileError as e:
+                return _bad(str(e), 'FILE_MISSING')
         try:
             found = {}
             if 'master' in raw:
@@ -286,9 +299,11 @@ class MargImportView(APIView):
         for kind in reuse:              # the file of the newest import that holds one
             blobs[kind] = bytes(MargImportRun.objects.filter(id=kept[kind]['id']).values_list(f'{kind}_gz', flat=True).first())
         older = MargImportRun.objects.filter(outlet=outlet).order_by('-created_at')
-        answers = older.filter(answers_gz__isnull=False).values_list('answers_gz', flat=True).first()
+        answers = None if update else older.filter(answers_gz__isnull=False).values_list('answers_gz', flat=True).first()
         stock_bytes = raw.get('stock') or (R.ungz(blobs['stock']) if blobs.get('stock') else b'')
-        choices = R.carry_choices(next((c for c in older.values_list('choices', flat=True)[:20] if c), {}), R.stock_sha(stock_bytes))
+        choices = ({} if update else      # a stock update starts from the defaults: its choices are about one day's numbers
+                   R.carry_choices(next((c for c in older.filter(mode__in=R.REPLACING).values_list('choices', flat=True)[:20] if c), {}),
+                                   R.stock_sha(stock_bytes)))
         run = MargImportRun.objects.create(
             outlet=outlet, created_by=request.user, company=company, stock_date=sheet.as_on if sheet and mode != R.BOOKS else None,
             mode=mode, reused={k: kept[k]['date'] for k in reuse},
@@ -366,6 +381,93 @@ class MargImportChoicesView(APIView):
         return Response(run_json(run, detail=True), status=status.HTTP_202_ACCEPTED)
 
 
+def _update_run(request, run_id):
+    run = MargImportRun.objects.filter(id=run_id).select_related('outlet').only(
+        'id', 'outlet_id', 'outlet__name', 'status', 'mode', 'choices', 'differences', 'preview').first()
+    if run is None or not user_can_access_outlet(request.user, run.outlet_id) or run.mode != R.UPDATE_STOCK:
+        return None
+    return run
+
+
+class MargStockRowsView(APIView):
+    """The rows of a stock update, 50 a page: ?kind=different|new|lookalike|only_mediflow|same|changes&q=&page="""
+    permission_classes = [CanImportMargData]
+    PAGE = 50
+
+    def get(self, request, run_id):
+        from apps.inventory.marg_import import stock_update as SU
+        run = _update_run(request, run_id)
+        if run is None:
+            return _bad('Import not found', 'NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        kind = request.query_params.get('kind') or ''
+        q = ' '.join((request.query_params.get('q') or '').upper().split())
+        choices = run.choices or {}
+        out = []
+        for r in (run.differences or {}).get('rows') or []:
+            c = SU.choice_of(r, choices)
+            if kind == 'changes':           # what the update will do
+                t = SU.target_units(r, c) if c else None
+                before = 0 if c and c['use'] == SU.ADD else r.get('mediflowUnits') or 0
+                if c is not None and (t is None or (t == before and c['use'] != SU.ADD)):
+                    continue
+            elif kind and r['kind'] != kind:
+                continue
+            if q and q not in r['product'].upper() and q not in (r.get('batch') or '').upper():
+                continue
+            out.append({**r, 'choice': c, 'picked': (choices.get('rows') or {}).get(r['key'])})
+        try:
+            page = max(int(request.query_params.get('page') or 1), 1)
+        except ValueError:
+            page = 1
+        return Response({'rows': out[(page - 1) * self.PAGE: page * self.PAGE], 'total': len(out), 'page': page,
+                         'pages': max((len(out) + self.PAGE - 1) // self.PAGE, 1)})
+
+
+class MargStockChoicesView(APIView):
+    """Save the choices of a stock update ({bulk?, rows: {key: choice | null}}) and answer the new totals. No re-check."""
+    permission_classes = [CanImportMargData]
+
+    def post(self, request, run_id):
+        from apps.inventory.marg_import import stock_update as SU
+        run = _update_run(request, run_id)
+        if run is None:
+            return _bad('Import not found', 'NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        if run.status != MargImportRun.CHECKED:
+            return _bad('This stock update is not waiting for choices any more. Please reload the page.', 'NOT_READY', status.HTTP_409_CONFLICT)
+        data = request.data if isinstance(request.data, dict) else {}
+        stored = run.differences or {}
+        by_key = {r['key']: r for r in stored.get('rows') or []}
+        choices = {'bulk': (run.choices or {}).get('bulk') or 'keep', 'rows': dict((run.choices or {}).get('rows') or {})}
+        if 'bulk' in data:
+            if data['bulk'] not in SU.BULK:
+                return _bad('Unknown quick choice.', 'BAD_CHOICE')
+            choices['bulk'] = data['bulk']
+            if data.get('clearRows'):       # "for all": the quick button wins over earlier single picks of those rows
+                kinds = {SU.DIFFERENT}
+                choices['rows'] = {k: v for k, v in choices['rows'].items() if by_key.get(k, {}).get('kind') not in kinds}
+        rows_in = data.get('rows') or {}
+        if not isinstance(rows_in, dict) or len(rows_in) > 5000:
+            return _bad('Too many changes at once.', 'BAD_CHOICE')
+        try:
+            for key, raw in rows_in.items():
+                row = by_key.get(str(key))
+                if row is None:
+                    continue
+                c = SU.clean_row_choice(row, raw)
+                if c is None:
+                    choices['rows'].pop(row['key'], None)
+                else:
+                    choices['rows'][row['key']] = c
+        except ValueError as e:
+            return _bad(str(e), 'BAD_CHOICE')
+        moved = MargImportRun.objects.filter(id=run.id, status=MargImportRun.CHECKED).update(choices=choices)
+        if not moved:
+            return _bad('This stock update is not waiting for choices any more. Please reload the page.', 'NOT_READY', status.HTTP_409_CONFLICT)
+        summary = SU.summary(stored.get('rows') or [], choices, stored.get('now') or {})
+        MargImportRun.objects.filter(id=run.id).update(preview={**(run.preview or {}), 'stock': summary})
+        return Response({'stock': summary, 'bulk': choices['bulk']})
+
+
 class MargImportAnswersView(APIView):
     permission_classes = [CanImportMargData]
 
@@ -419,13 +521,23 @@ class MargImportApplyView(APIView):
             return _bad('Another import was done after this check. Please check the files again.', 'STALE_CHECK', status.HTTP_409_CONFLICT)
         if _busy(outlet):
             return _bad('An import of this outlet is already running. Please wait for it to finish.', 'BUSY', status.HTTP_409_CONFLICT)
-        locked = R.lock_reason(outlet)
-        if locked:
-            return _bad(locked, 'LOCKED', status.HTTP_409_CONFLICT)
+        update = run.mode == R.UPDATE_STOCK
+        if not update:
+            locked = R.lock_reason(outlet)
+            if locked:
+                return _bad(locked, 'LOCKED', status.HTTP_409_CONFLICT)
+        else:
+            st = (run.preview or {}).get('stock') or {}
+            if st.get('needChoice'):
+                return _bad(f'{st["needChoice"]} batch(es) still need your choice ("Looks the same"). Choose for them first.', 'NEEDS_CHOICE')
+            if not st.get('changes'):
+                return _bad('Nothing to change: every batch keeps MediFlow\'s stock.', 'NOTHING_TO_DO')
         if (str(request.data.get('confirm') or '')).strip() != outlet.name:
             return _bad(f'Type the outlet\'s name exactly ("{outlet.name}") to confirm.', 'CONFIRM_NAME')
         problems = (run.preview or {}).get('problems', {}).get('issues', {})
         blocking = [v for v in problems.values() if v.get('blocksBilling')]
+        if update and ((run.preview or {}).get('stock') or {}).get('addedWithoutMrp'):
+            blocking = [True]
         if blocking and not request.data.get('acceptOpenIssues'):
             return _bad('Some items cannot be billed yet (missing MRP or cost above MRP). Tick the box to import anyway.', 'OPEN_ISSUES')
         shorter = (run.preview or {}).get('problems', {}).get('shorterBooks')

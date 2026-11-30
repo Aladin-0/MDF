@@ -521,3 +521,158 @@ def test_pack_size_changes_are_shown_before_importing(shop):
     assert product.pack_size == 10
     b = Batch.objects.get(outlet=outlet, product=product, is_active=True)
     assert (b.pack_size, b.qty_strips, b.qty_loose) == (10, 2, 5)
+
+
+# ── Update stock (keeps everything the outlet has) ───────────────────────────────────────────────────────────────
+
+def working_outlet(outlet, boss):
+    """An outlet that already sells in MediFlow: a bill, a customer, its own batches."""
+    from apps.billing.tests.factories import make_test_invoice
+    knee = catalogue('KNEE CAP L')
+    pan = catalogue('PAN 40 TAB', drug_type='allopathy', pack_size=10, pack_unit='tablet', pack_type='strip', hsn_code='3004')
+    def batch(product, no, strips, loose=0, mrp='310'):
+        return Batch.objects.create(outlet=outlet, product=product, batch_no=no, expiry_date=date(2028, 1, 31), mrp=D(mrp),
+                                    purchase_rate=D('100'), landing_rate=D('100'), pack_size=product.pack_size, pack_unit=product.pack_unit,
+                                    pack_type=product.pack_type, qty_strips=strips, qty_loose=loose, is_active=True)
+    kb = batch(knee, 'XL', 3)
+    pb = batch(pan, 'P2', 8, mrp='120')
+    Customer.objects.create(outlet=outlet, name='WALK IN', phone='9876500042')
+    make_test_invoice(outlet, boss, paid=10)
+    return kb, pb
+
+
+def update(client, outlet, stock='TEST PHARMA', master=None):
+    data = {'stock': io.BytesIO(stock.encode()), 'kind': 'update'}
+    data['stock'].name = 'stock.xls'
+    if master is not None:
+        data['master'] = io.BytesIO(master.encode('latin-1'))
+        data['master'].name = 'master.xml'
+    return client.post(f'/api/v1/inventory/marg-import/?outletId={outlet.id}', data, format='multipart')
+
+
+def stock_choose(client, run_id, **body):
+    return client.post(f'/api/v1/inventory/marg-import/{run_id}/stock-choices/', body, format='json')
+
+
+def rows(client, run_id, kind=''):
+    return client.get(f'/api/v1/inventory/marg-import/{run_id}/stock-rows/?kind={kind}').json()['rows']
+
+
+@pytest.mark.django_db
+def test_update_works_on_an_outlet_in_use_and_deletes_nothing(shop):
+    outlet, boss, client, _ = shop
+    from apps.inventory.marg_import.run import lock_reason
+    from apps.inventory.models import StockLedger
+    kb, pb = working_outlet(outlet, boss)
+    assert lock_reason(outlet)                              # a full import is refused here
+    run = update(client, outlet).json()
+    assert run['mode'] == 'update_stock' and run['status'] == 'checked', run['error']
+    st = run['preview']['stock']
+    assert st['counts'] == {'different': 1, 'new': 1, 'lookalike': 0, 'only_mediflow': 1, 'same': 0}
+    # defaults: MediFlow's count kept, the batch only Marg has is added (it has no MRP: flagged)
+    assert (st['changes'], st['needChoice'], st['addedWithoutMrp']) == (1, 0, 1)
+    assert (st['now']['batches'], st['after']['batches']) == (2, 3)
+    knee = rows(client, run['id'], 'different')[0]
+    assert (knee['mediflowUnits'], knee['margUnits'], knee['choice']) == (3, 5, {'use': 'keep'})
+    r = apply(client, run['id'], outlet, accept=False)
+    assert r.json()['error']['code'] == 'OPEN_ISSUES'
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    kb.refresh_from_db(); pb.refresh_from_db()
+    assert (kb.qty_strips, pb.qty_strips) == (3, 8)          # untouched
+    walker = Batch.objects.get(outlet=outlet, product__name='WALKER BOOT')
+    assert walker.qty_strips == 1 and walker.is_active
+    row = StockLedger.objects.get(batch=walker)
+    assert (row.txn_type, row.voucher_type, row.qty_in) == ('ADJUSTMENT_IN', 'Update from Marg', 1)
+    assert SaleInvoice.objects.filter(outlet=outlet).count() == 1 and Customer.objects.filter(outlet=outlet, name='WALK IN').exists()
+    assert lock_reason(outlet)                              # an update does not unlock a full import
+
+
+@pytest.mark.django_db
+def test_choices_move_the_totals_and_are_booked_as_adjustments(shop):
+    outlet, boss, client, _ = shop
+    from apps.inventory.models import StockAdjustment, StockLedger
+    kb, pb = working_outlet(outlet, boss)
+    run = update(client, outlet).json()
+    knee = rows(client, run['id'], 'different')[0]
+    pan = rows(client, run['id'], 'only_mediflow')[0]
+    walker = rows(client, run['id'], 'new')[0]
+    r = stock_choose(client, run['id'], rows={knee['key']: {'use': 'marg'}, pan['key']: {'use': 'zero'},
+                                              walker['key']: {'use': 'add', 'mrp': 4500}}).json()
+    st = r['stock']
+    assert (st['changes'], st['addedWithoutMrp']) == (3, 0)
+    assert st['after']['packs'] == st['now']['packs'] + 2 - 8 + 1
+    assert st['after']['mrp'] == round(st['now']['mrp'] + 2 * 310 - 8 * 120 + 4500, 2)
+    # a choice that is not possible here is refused in words
+    bad = stock_choose(client, run['id'], rows={pan['key']: {'use': 'marg'}})            # Marg has no such batch
+    assert bad.status_code == 400 and 'not possible' in bad.json()['error']['message']
+    bad = stock_choose(client, run['id'], rows={knee['key']: {'use': 'own', 'units': -1}})
+    assert bad.status_code == 400
+    assert apply(client, run['id'], outlet, accept=False).json()['status'] == 'done'
+    kb.refresh_from_db(); pb.refresh_from_db()
+    assert (kb.qty_strips, pb.qty_strips, pb.qty_loose) == (5, 0, 0)
+    assert Batch.objects.get(outlet=outlet, product__name='WALKER BOOT').mrp == D('4500')
+    out = StockLedger.objects.filter(batch=pb, voucher_type='Update from Marg').get()
+    assert (out.txn_type, out.qty_out) == ('ADJUSTMENT_OUT', 8)
+    assert not StockAdjustment.objects.filter(outlet=outlet).exists()      # a count correction is not a GST write-off
+    assert StockLedger.objects.filter(batch=kb, voucher_type='Update from Marg').get().qty_in == 2
+
+
+@pytest.mark.django_db
+def test_quick_buttons_and_rows_to_change(shop):
+    outlet, boss, client, _ = shop
+    working_outlet(outlet, boss)
+    run = update(client, outlet).json()
+    st = stock_choose(client, run['id'], bulk='marg').json()['stock']
+    assert st['changes'] == 2                               # Marg's count for the different one + the new batch
+    assert [r['product'] for r in rows(client, run['id'], 'changes')] == ['KNEE CAP L', 'WALKER BOOT']
+    st = stock_choose(client, run['id'], bulk='marg_if_zero').json()['stock']
+    assert st['changes'] == 1                               # MediFlow holds 3 of the knee cap: kept
+    assert stock_choose(client, run['id'], bulk='everything').status_code == 400
+
+
+@pytest.mark.django_db
+def test_a_batch_that_looks_the_same_must_be_chosen(shop):
+    outlet, boss, client, _ = shop
+    kb, _ = working_outlet(outlet, boss)
+    Batch.objects.filter(id=kb.id).update(batch_no='X-L')     # MediFlow typed it "X-L", Marg "XL"
+    run = update(client, outlet).json()
+    st = run['preview']['stock']
+    assert st['counts']['lookalike'] == 1 and st['needChoice'] == 1
+    r = apply(client, run['id'], outlet)
+    assert r.status_code == 400 and r.json()['error']['code'] == 'NEEDS_CHOICE'
+    like = rows(client, run['id'], 'lookalike')[0]
+    assert (like['mediflowBatch'], like['batch']) == ('X-L', 'XL')
+    stock_choose(client, run['id'], rows={like['key']: {'use': 'same_marg'}})
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    kb.refresh_from_db()
+    assert kb.qty_strips == 5 and not Batch.objects.filter(outlet=outlet, batch_no='XL').exists()
+
+
+@pytest.mark.django_db
+def test_stock_sold_since_the_check_stops_the_update(shop):
+    outlet, boss, client, _ = shop
+    kb, _ = working_outlet(outlet, boss)
+    run = update(client, outlet).json()
+    knee = rows(client, run['id'], 'different')[0]
+    stock_choose(client, run['id'], rows={knee['key']: {'use': 'marg'}})
+    Batch.objects.filter(id=kb.id).update(qty_strips=2)        # a sale at the counter meanwhile
+    r = apply(client, run['id'], outlet).json()
+    assert r['status'] == 'failed' and 'sold or edited' in r['error']
+    assert not Batch.objects.filter(outlet=outlet, product__name='WALKER BOOT').exists()     # nothing at all was kept
+    kb.refresh_from_db()
+    assert kb.qty_strips == 2
+
+
+@pytest.mark.django_db
+def test_a_new_product_is_created_with_margs_pack(shop):
+    outlet, boss, client, sheets = shop
+    working_outlet(outlet, boss)
+    strip = ('<TALLYMESSAGE><STOCKITEM NAME="DOLO 650 TAB" RESERVEDNAME=""><PARENT>ACME</PARENT><BASEUNITS>TAB</BASEUNITS>'
+             '<CONVERSION>10</CONVERSION></STOCKITEM></TALLYMESSAGE>')
+    sheets['TEST PHARMA'] = stock_sheet(walker_mrp=4500, extra=[('DOLO 650 TAB', 2.5, 20, 30, 'D1')])
+    run = update(client, outlet, master=master_xml(extra=strip)).json()
+    dolo = next(r for r in rows(client, run['id'], 'new') if r['product'] == 'DOLO 650 TAB')
+    assert dolo['newProduct'] and dolo['margUnits'] == 25 and dolo['margPack']['size'] == 10
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    b = Batch.objects.get(outlet=outlet, product__name='DOLO 650 TAB')
+    assert (b.pack_size, b.qty_strips, b.qty_loose) == (10, 2, 5)

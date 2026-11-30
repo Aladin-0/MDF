@@ -82,7 +82,8 @@ STALE_AFTER = timedelta(minutes=25)        # longer than the task's hard time li
 
 def last_import(outlet):
     from apps.inventory.models import MargImportRun
-    return MargImportRun.objects.filter(outlet=outlet, status=MargImportRun.DONE).order_by('-applied_at').first()
+    # an update adds to what the outlet has; only an import that REPLACED the outlet's data says "this data is the importer's"
+    return MargImportRun.objects.filter(outlet=outlet, status=MargImportRun.DONE, mode__in=REPLACING).order_by('-applied_at').first()
 
 
 def lock_reason(outlet) -> str:
@@ -129,8 +130,10 @@ class Inputs:
     choices: object
 
 
-FULL, STOCK, BOOKS = 'full', 'stock', 'books'
+FULL, STOCK, BOOKS, UPDATE_STOCK = 'full', 'stock', 'books', 'update_stock'
+REPLACING = (FULL, STOCK, BOOKS)        # imports that replace the outlet's data (the lock is about these)
 MODE_WORDS = {
+    UPDATE_STOCK: 'Stock update (nothing is deleted; only the changes you chose)',
     FULL: 'Everything: stock, customers, suppliers, ledgers and bills',
     STOCK: 'Only the stock (customers, suppliers, ledgers and bills stay as they are)',
     BOOKS: 'Only customers, suppliers, ledgers and bills (the stock stays as it is)',
@@ -218,7 +221,7 @@ def apply_edits(answers, edits) -> object:
 
 def read_inputs(run) -> Inputs:
     master = ungz(run.master_gz).decode('latin-1') if run.master_gz else ''
-    daybook = ungz(run.daybook_gz).decode('latin-1') if run.daybook_gz and run.mode != STOCK else ''
+    daybook = ungz(run.daybook_gz).decode('latin-1') if run.daybook_gz and run.mode not in (STOCK, UPDATE_STOCK) else ''
     if master:
         check_master(master)
     if daybook:
@@ -423,8 +426,55 @@ def _xlsx(writer, *args) -> bytes:
     return buf.getvalue()
 
 
+def execute_update(run, apply: bool, user) -> dict:
+    """Stock update: compare (writes nothing), or write the chosen changes in one transaction."""
+    from . import stock_update as SU
+    say(run.id, 'Reading the stock report')
+    inputs = read_inputs(run)
+    outlet = run.outlet
+    choices = inputs.choices
+    if not inputs.items:       # no master file at all: Marg gave no HSN / GST, MediFlow's products are the only source
+        choices = P.Choices(use=choices.use, fill_blanks=True, picks=choices.picks)
+    plan = P.build_plan(outlet, inputs.items, inputs.sheet, inputs.answers, choices)
+    result = {'company': inputs.company, 'stock_date': inputs.sheet.as_on, 'shop_form': None, 'report_xlsx': None,
+              'accountant_form': None}
+    base = {'company': inputs.company, 'stockDate': inputs.sheet.as_on.isoformat(), 'mode': UPDATE_STOCK,
+            'modeWords': MODE_WORDS[UPDATE_STOCK], 'reused': run.reused or {}, 'notes': plan.notes[:20], 'locked': ''}
+    if not apply:
+        say(run.id, 'Comparing with MediFlow\'s stock')
+        rows = SU.compare(outlet, plan)
+        now = SU.stock_now(outlet)
+        result['differences'] = {'rows': rows, 'now': now}
+        result['preview'] = {**base, 'stock': SU.summary(rows, run.choices or {}, now)}
+        return result
+    stored = run.differences or {}
+    rows = stored.get('rows') or []
+    try:
+        with transaction.atomic():       # read committed: each changed batch is locked and its count re-read (stock_update)
+            Outlet.objects.select_for_update().get(pk=outlet.pk)        # one import at a time per outlet
+            others = parties.others_fingerprint(outlet)
+            say(run.id, 'Updating the stock')
+            done = SU.apply_update(run, rows, run.choices or {}, plan, user)
+            if parties.others_fingerprint(outlet) != others:
+                raise ImportRefused('Another outlet would change. Nothing was saved.')
+            after = SU.stock_now(outlet)
+    except OperationalError as e:
+        if 'could not serialize' in str(e).lower() or 'deadlock' in str(e).lower():
+            raise ImportRefused('Someone changed the same stock at the same moment. Please press the button again.')
+        raise
+    summary = SU.summary(rows, run.choices or {}, stored.get('now') or SU.stock_now(outlet))
+    tidy = {k: round(v, 2) if isinstance(v, float) else v for k, v in after.items() if not k.startswith('_')}
+    result['differences'] = {**stored, 'applied': done['changed']}
+    result['preview'] = {**base, 'stock': summary, 'result': {
+        'changed': sum(1 for d in done['changed'] if not d['created']), 'added': sum(1 for d in done['changed'] if d['created']),
+        'productsCreated': done['productsCreated'], 'stockNow': tidy}}
+    return result
+
+
 def execute(run, apply: bool, user) -> dict:
     """Load the run's files in one transaction; roll it back unless `apply`. Returns what the preview shows and the forms."""
+    if run.mode == UPDATE_STOCK:
+        return execute_update(run, apply, user)
     say(run.id, 'Reading the files')
     inputs = read_inputs(run)
     outlet, mode = run.outlet, run.mode
@@ -565,10 +615,13 @@ def run_job(run_id, apply: bool, user_id) -> None:
         MargImportRun.objects.filter(id=run.id).update(**fields)
         if apply:
             from apps.audit import recorder
-            m = result['preview']['marg']
+            m = result['preview'].get('marg') or {}
+            if run.mode == UPDATE_STOCK:
+                r = result['preview']['result']
+                m = {'batches': r['changed'] + r['added']}
             recorder.safe_record('data.imported', actor=user, outlet=run.outlet, entity_type='MargImportRun', entity_id=str(run.id),
                                  entity_label=f'Marg import {result["company"]}',
-                                 ctx={'what': f'Marg data of {run.outlet.name} ({MODE_WORDS[run.mode].split(" (")[0].lower()})', 'count': m.get('batches', 0) if run.mode == STOCK else m.get('saleBills', 0)},
+                                 ctx={'what': f'Marg data of {run.outlet.name} ({MODE_WORDS[run.mode].split(" (")[0].lower()})', 'count': m.get('batches', 0) if run.mode in (STOCK, UPDATE_STOCK) else m.get('saleBills', 0)},
                                  metadata={'company': result['company'], 'mode': run.mode, 'reused': run.reused or {},
                                            'stock_date': result['stock_date'].isoformat() if result['stock_date'] else None, 'batches': m.get('batches'),
                                            'sale_bills': m.get('saleBills'), 'purchases': m.get('purchases'), 'vouchers': m.get('vouchers')},
