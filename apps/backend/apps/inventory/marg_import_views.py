@@ -335,7 +335,7 @@ class MargImportDifferencesView(APIView):
         for d in chunk:
             p = picks.get(d['key'])
             d['picked'] = p['use'] if p and p.get('mediflow') == d['mediflow'] and p.get('marg') == d['marg'] else None
-        return Response({'field': fld, 'label': P.CHOICE_FIELDS.get(fld, ''), 'rows': chunk, 'total': len(rows), 'page': page,
+        return Response({'field': fld, 'label': P.CHOICE_FIELDS.get(fld) or P.INFO_FIELDS.get(fld, ''), 'rows': chunk, 'total': len(rows), 'page': page,
                          'pages': max((len(rows) + self.PAGE - 1) // self.PAGE, 1)})
 
 

@@ -294,7 +294,7 @@ function RunPanel({ run, outletId, outletName, sending, canImport, onImport, onD
                 </section>
             )}
             {p && run.status === 'checked' && p.mode !== 'books' && (
-                <DifferencesPanel outletId={outletId} runId={run.id} groups={p.problems.differences ?? {}} filled={p.problems.filled ?? {}} fillForced={p.problems.fillForced}
+                <DifferencesPanel outletId={outletId} runId={run.id} groups={p.problems.differences ?? {}} filled={p.problems.filled ?? {}} fillForced={p.problems.fillForced} sizeChanges={p.problems.sizeChanges}
                     use={review.use} onUse={(f, u) => onReview({ ...review, use: { ...review.use, [f]: u } })}
                     fillBlanks={review.fillBlanks} onFillBlanks={(v) => onReview({ ...review, fillBlanks: v })}
                     picks={review.picks}

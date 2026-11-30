@@ -17,8 +17,8 @@ const USE_LABELS: Record<Use, string> = { marg: "Use Marg's", mediflow: "Keep Me
  * Where a product MediFlow already has and Marg's files disagree (HSN, GST, pack type, company, a batch's MRP): one
  * choice per column, or row by row. Only rows of the last check are listed; a change is used after "Save and check again".
  */
-export function DifferencesPanel({ outletId, runId, groups, filled, fillForced, use, onUse, fillBlanks, onFillBlanks, picks, onPick }: {
-    outletId: string; runId: string; groups: Record<string, DifferenceGroup>; filled: Record<string, number>; fillForced?: boolean;
+export function DifferencesPanel({ outletId, runId, groups, filled, fillForced, sizeChanges = 0, use, onUse, fillBlanks, onFillBlanks, picks, onPick }: {
+    outletId: string; runId: string; groups: Record<string, DifferenceGroup>; filled: Record<string, number>; fillForced?: boolean; sizeChanges?: number;
     use: Partial<Record<ChoiceField, Use>>; onUse: (f: ChoiceField, u: Use) => void;
     fillBlanks: boolean; onFillBlanks: (v: boolean) => void;
     picks: Record<string, Record<string, RowPick>>; onPick: (f: ChoiceField, key: string, p: RowPick) => void;
@@ -34,7 +34,8 @@ export function DifferencesPanel({ outletId, runId, groups, filled, fillForced, 
                     its stock and prices in it. Products another outlet uses are never changed.
                 </p>
             </div>
-            {fields.length === 0 && <p className="text-sm">No differences: every value MediFlow has agrees with Marg.</p>}
+            {sizeChanges > 0 && <SizeChanges outletId={outletId} runId={runId} count={sizeChanges} />}
+            {fields.length === 0 && sizeChanges === 0 && <p className="text-sm">No differences: every value MediFlow has agrees with Marg.</p>}
             {fields.map((f) => (
                 <FieldChoice key={f} outletId={outletId} runId={runId} field={f} group={groups[f]}
                     use={use[f] ?? DEFAULT_USE[f]} onUse={(u) => onUse(f, u)} picks={picks[f] ?? {}} onPick={(k, p) => onPick(f, k, p)} />
@@ -49,6 +50,26 @@ export function DifferencesPanel({ outletId, runId, groups, filled, fillForced, 
                 </span>
             </label>
         </section>
+    );
+}
+
+/** Pack sizes Marg changes: shown so nobody is surprised at the counter, but not a choice (Marg counts its stock in them). */
+function SizeChanges({ outletId, runId, count }: { outletId: string; runId: string; count: number }) {
+    const [open, setOpen] = useState(false);
+    return (
+        <div className="rounded-md border border-amber-300 bg-amber-50/50">
+            <button type="button" className="flex items-start gap-2 text-sm text-left w-full px-3 py-2" onClick={() => setOpen((o) => !o)}>
+                <ChevronDown className={cn('w-4 h-4 mt-0.5 shrink-0 transition-transform', open && 'rotate-180')} />
+                <span className="flex-1 min-w-0">
+                    <span className="font-medium">Pack size will change for {count} product{count === 1 ? '' : 's'}</span>
+                    <span className="block text-xs text-muted-foreground">
+                        Marg&apos;s size is used, because Marg&apos;s stock and prices are counted in it. If one looks wrong, correct it in Marg
+                        (or in the shop form&apos;s pack size) and check again.
+                    </span>
+                </span>
+            </button>
+            {open && <DifferenceRows outletId={outletId} runId={runId} field="size" each={false} picks={{}} onPick={() => undefined} />}
+        </div>
     );
 }
 
@@ -79,7 +100,7 @@ function FieldChoice({ outletId, runId, field, group, use, onUse, picks, onPick 
 }
 
 function DifferenceRows({ outletId, runId, field, each, picks, onPick }: {
-    outletId: string; runId: string; field: ChoiceField; each: boolean; picks: Record<string, RowPick>; onPick: (key: string, p: RowPick) => void;
+    outletId: string; runId: string; field: ChoiceField | 'size'; each: boolean; picks: Record<string, RowPick>; onPick: (key: string, p: RowPick) => void;
 }) {
     const [q, setQ] = useState('');
     const [page, setPage] = useState(1);
@@ -120,8 +141,10 @@ function DifferenceRows({ outletId, runId, field, each, picks, onPick }: {
                                             className={cn('rounded-md border px-2 py-1.5 text-left text-xs min-w-0',
                                                 used === side ? 'border-primary bg-primary/10' : 'border-input',
                                                 each ? 'hover:bg-muted' : 'cursor-default')}>
-                                            <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">{side === 'mediflow' ? 'MediFlow' : 'Marg'}</span>
-                                            <span className="block truncate">{(side === 'mediflow' ? r.mediflow : r.marg) || '-'}</span>
+                                            <span className="block text-[10px] uppercase tracking-wide text-muted-foreground">
+                                                {field === 'size' ? (side === 'mediflow' ? 'MediFlow now' : 'After import') : side === 'mediflow' ? 'MediFlow' : 'Marg'}
+                                            </span>
+                                            <span className="block break-words">{(side === 'mediflow' ? r.mediflow : r.marg) || '-'}</span>
                                         </button>
                                     ))}
                                 </div>

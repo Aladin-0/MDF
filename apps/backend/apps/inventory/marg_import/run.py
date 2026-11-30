@@ -360,7 +360,10 @@ def problems_of(plan, pplan, books) -> dict:
         if fx:
             fixes[kind] = {'label': label, 'count': len(fx), 'amount': _f(sum((abs(f.amount) for f in fx), ZERO))}
     differences, filled = {}, {}
+    size_changes = sum(1 for d in (plan.differences if plan else []) if d['field'] in P.INFO_FIELDS)
     for d in (plan.differences if plan else []):
+        if d['field'] in P.INFO_FIELDS:
+            continue
         g = differences.setdefault(d['field'], {'label': P.CHOICE_FIELDS[d['field']], 'count': 0, 'unchosen': 0, 'useMediflow': 0})
         g['count'] += 1
         g['useMediflow'] += d['use'] == P.MEDIFLOW
@@ -372,7 +375,7 @@ def problems_of(plan, pplan, books) -> dict:
         'questions': len(report.shop_questions(plan)) if plan else 0,
         'notes': ((plan.notes if plan else []) + (pplan.notes if pplan else []))[:50],
         'batchesWithoutSupplier': sum(pplan.unknown_suppliers.values()) if pplan else 0,
-        'differences': differences, 'filled': filled,
+        'differences': differences, 'filled': filled, 'sizeChanges': size_changes,
     }
 
 

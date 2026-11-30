@@ -500,3 +500,24 @@ def test_counted_quantities_only_answer_the_stock_report_they_were_given_for(sho
     assert newer['status'] == 'checked', newer['error']
     assert newer['preview']['problems']['issues']['negative_stock']['count'] == 1
     assert [e for e in newer['choices']['edits'] if e['product'] == 'ARM SLING'] == [{'kind': 'mrp_missing', 'product': 'ARM SLING', 'batch': '', 'mrp': 130}]
+
+
+
+@pytest.mark.django_db
+def test_pack_size_changes_are_shown_before_importing(shop):
+    outlet, boss, client, sheets = shop
+    product = catalogue('DOLO 650 TAB', drug_type='allopathy', pack_size=15, pack_unit='tablet', pack_type='strip', hsn_code='3004', gst_rate=D('12'))
+    strip = ('<TALLYMESSAGE><STOCKITEM NAME="DOLO 650 TAB" RESERVEDNAME=""><PARENT>ACME</PARENT><BASEUNITS>TAB</BASEUNITS>'
+             '<CONVERSION>10</CONVERSION></STOCKITEM></TALLYMESSAGE>')
+    sheets['TEST PHARMA'] = stock_sheet(walker_mrp=4500, extra=[('DOLO 650 TAB', 2.5, 20, 30, 'D1')])
+    run = upload(client, outlet, master=master_xml(extra=strip), only=('master', 'stock')).json()
+    p = run['preview']['problems']
+    assert p['sizeChanges'] == 1 and 'size' not in p['differences']          # told, not offered as a choice
+    page = client.get(f'/api/v1/inventory/marg-import/{run["id"]}/differences/?field=size').json()
+    assert page['label'] == "Pack size (Marg's is used)"
+    assert (page['rows'][0]['mediflow'], page['rows'][0]['marg']) == ('strip of 15 tablet', 'strip of 10 tablet')
+    assert apply(client, run['id'], outlet).json()['status'] == 'done'
+    product.refresh_from_db()
+    assert product.pack_size == 10
+    b = Batch.objects.get(outlet=outlet, product=product, is_active=True)
+    assert (b.pack_size, b.qty_strips, b.qty_loose) == (10, 2, 5)

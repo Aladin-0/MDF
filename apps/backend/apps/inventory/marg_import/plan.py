@@ -45,6 +45,8 @@ CHOICE_FIELDS = {
     'hsn': 'HSN code', 'gst': 'GST %', 'label': 'Pack type (unit)', 'manufacturer': 'Company', 'mrp': 'MRP of a batch',
 }
 MEDIFLOW, MARG, EACH = 'mediflow', 'marg', 'each'
+# shown, never chosen: the pack sizes Marg changes (its stock is counted in them)
+INFO_FIELDS = {'size': "Pack size (Marg's is used)"}
 
 
 @dataclass
@@ -80,7 +82,12 @@ class Choices:
 
 
 def pack_text(pack: Pack) -> str:
-    return f'{pack.type} of {pack.size} {pack.unit}' if pack.size > 1 else f'1 {pack.unit} ({pack.type})'
+    """How a shop says it: "strip of 10 tablet", "pack of 20 bottle", "1 tablet" (sold one by one)."""
+    if pack.size <= 1:
+        return f'1 {pack.unit} (sold one by one)'
+    if pack.unit == pack.type:
+        return f'pack of {pack.size} {pack.unit}'
+    return f'{pack.type} of {pack.size} {pack.unit}'
 
 
 def gst_text(v) -> str:
@@ -321,6 +328,14 @@ def build_plan(outlet, items, sheet: StockSheet, answers: Answers | None = None,
                 _diff(plan, 'label', key, mine.name, '', pack_text(alt), pack_text(pack), d)
                 if d == MEDIFLOW:
                     pack = alt
+        if product is not None and int(product.pack_size or 1) != pack.size:
+            # not a choice (Marg's stock, cost and MRP are counted in Marg's pack), but the user is told before importing
+            before = _pack_of(product)
+            plan.differences.append({
+                'field': 'size', 'key': key, 'product': product.name, 'batch': '',
+                'mediflow': pack_text(before), 'marg': pack_text(pack) + (' (this outlet only: the product card stays, another outlet uses it)' if shared else ''),
+                'use': MARG, 'chosen': True, 'shared': shared,
+            })
 
         pp = ProductPlan(
             key=key, name=product.name if product else (sheet_name or item.name), marg=item, product=product,

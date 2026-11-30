@@ -35,6 +35,7 @@ export interface Problems {
     filled?: Record<string, number>;
     shorterBooks?: ShorterBooks | null;
     fillForced?: boolean;
+    sizeChanges?: number;     // products whose pack size Marg changes (shown, not a choice)
 }
 
 export interface DifferenceGroup { label: string; count: number; unchosen: number; useMediflow: number }
@@ -64,7 +65,7 @@ export interface Edit {
 export interface SavedChoices { use: Partial<Record<ChoiceField, Use>>; fillBlanks: boolean; edits: Edit[]; picks: number }
 
 export interface DifferenceRow {
-    field: ChoiceField; key: string; product: string; batch: string; mediflow: string; marg: string;
+    field: ChoiceField | 'size'; key: string; product: string; batch: string; mediflow: string; marg: string;
     use: 'mediflow' | 'marg'; chosen: boolean; picked: 'mediflow' | 'marg' | null;
 }
 
@@ -302,7 +303,7 @@ export async function uploadAnswers(outletId: string, runId: string, file: File)
 
 export interface DifferencesPage { field: string; label: string; rows: DifferenceRow[]; total: number; page: number; pages: number }
 
-export async function fetchDifferences(outletId: string, runId: string, field: ChoiceField, q: string, page: number): Promise<DifferencesPage> {
+export async function fetchDifferences(outletId: string, runId: string, field: ChoiceField | 'size', q: string, page: number): Promise<DifferencesPage> {
     const p = new URLSearchParams({ outletId, field, q, page: String(page) });
     const res = await fetch(`${API_URL}/inventory/marg-import/${runId}/differences/?${p}`, { headers: authOnly() });
     await assertOk(res);
