@@ -68,7 +68,7 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
     const {
         results: rawVisibleResults, isFetching, searchError, retrySearch, substituteFor, substituteReason,
         openSubstitutes, closeSubstitutes: closeSubstituteView, scanBarcode,
-    } = useMedicineSearch({ query: searchQuery, onBarcodeHit: (p) => handleSelectProduct(p), onError: showSearchError });
+    } = useMedicineSearch({ query: searchQuery, onBarcodeHit: (p) => handleSelectProduct(applyCartLockToProduct(p, reservedByBatch)), onError: showSearchError });
     const reservedByBatch = useMemo(() => reservedBatchUnitsMap(drafts), [drafts]);
     const visibleResults = useMemo(
         () => rawVisibleResults.map((p) => applyCartLockToProduct(p, reservedByBatch)),
@@ -225,13 +225,12 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
         }
     };
 
-    const handleSelectProduct = (rawProduct: ProductSearchResult) => {
+    const handleSelectProduct = (product: ProductSearchResult) => {
         // Force blur active element to instantly retract virtual keyboard on tablets
         if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
             document.activeElement.blur();
         }
 
-        const product = applyCartLockToProduct(rawProduct, reservedByBatch);
         const availableBatches = product.batches || [];
         
         // Filter out expired batches and batches with no remaining stock

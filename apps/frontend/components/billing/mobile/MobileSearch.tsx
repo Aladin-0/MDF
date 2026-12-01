@@ -55,9 +55,8 @@ export function MobileSearch({ open, onClose }: MobileSearchProps) {
 
     const reservedByBatch = useMemo(() => reservedBatchUnitsMap(drafts), [drafts]);
 
-    const selectProduct = useCallback((rawProduct: ProductSearchResult) => {
+    const selectProduct = useCallback((product: ProductSearchResult) => {
         if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) document.activeElement.blur();   // put the keyboard away
-        const product = applyCartLockToProduct(rawProduct, reservedByBatch);
         if (sellableBatches(product).length === 0) {
             const lockedInCart = (product.batches || []).some((b) => (reservedByBatch[b.id] || 0) > 0);
             setNotice({
@@ -76,7 +75,7 @@ export function MobileSearch({ open, onClose }: MobileSearchProps) {
         results: rawResults, isFetching, substituteFor, substituteReason, openSubstitutes, closeSubstitutes, scanBarcode,
     } = useMedicineSearch({
         query,
-        onBarcodeHit: selectProduct,
+        onBarcodeHit: (p) => selectProduct(applyCartLockToProduct(p, reservedByBatch)),
         onError: (text) => setNotice({ text, searchByName: fromBarcode.current }),
     });
     const results = useMemo(

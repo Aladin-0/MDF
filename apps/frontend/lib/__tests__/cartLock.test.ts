@@ -23,6 +23,11 @@ describe('Live cart stock lock (Option A)', () => {
             saleRate: 40,
             outletProductId: 'op-1',
             totalStock: 13,
+            nearestExpiry: '2099-12-31',
+            isLowStock: false,
+            hasStock: true,
+            totalQtyStrips: 13,
+            totalQtyLoose: 0,
             batches: [
                 {
                     id: 'batch-x',
