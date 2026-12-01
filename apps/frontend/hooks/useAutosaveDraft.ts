@@ -107,6 +107,11 @@ export function useAutosaveDraft() {
         }
 
         timeoutRef.current = setTimeout(async () => {
+            const isStillOpen = () => {
+                const current = useBillingStore.getState().drafts;
+                return Boolean(current[draft.id] || (draft.localSessionId && Object.values(current).some(d => d.localSessionId === draft.localSessionId)));
+            };
+            if (!isStillOpen()) return;
             if (isSavingRef.current) {
                 // Lock active: postpone this save.
                 // Clear lastQueued so a re-render will queue it again
@@ -150,6 +155,10 @@ export function useAutosaveDraft() {
                         }
                         
                         const responseData = await postRes.json();
+                        if (!isStillOpen()) {
+                            fetch(`${API_URL}/sales/drafts/${responseData.id}/`, { method: 'DELETE', headers: getHeaders() }).catch(() => {});
+                            return;
+                        }
                         
                         // Update last saved and queued refs with the newly assigned UUID 
                         // to prevent a redundant PUT request on the next render.
@@ -186,6 +195,10 @@ export function useAutosaveDraft() {
                     
                     // Success on POST
                     const responseData = await postRes.json();
+                    if (!isStillOpen()) {
+                        fetch(`${API_URL}/sales/drafts/${responseData.id}/`, { method: 'DELETE', headers: getHeaders() }).catch(() => {});
+                        return;
+                    }
                     
                     const updatedPayload = { ...payload, id: responseData.id };
                     const updatedString = JSON.stringify(updatedPayload);

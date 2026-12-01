@@ -235,19 +235,27 @@ export const useBillingStore = create<BillingState>()(
         };
     }),
 
-    closeDraft: (id) => set((state) => {
-        const newDrafts = { ...state.drafts };
-        delete newDrafts[id];
-        
-        const remainingKeys = Object.keys(newDrafts);
-        let newActiveId = state.activeDraftId;
-        
-        if (state.activeDraftId === id) {
-            newActiveId = remainingKeys.length > 0 ? remainingKeys[0] : null;
+    closeDraft: (id) => {
+        if (typeof window !== 'undefined' && id && !id.startsWith('local-')) {
+            import('@/lib/apiClient').then(({ API_URL, getHeaders }) => {
+                if (!API_URL || !getHeaders) return;
+                fetch(`${API_URL}/sales/drafts/${id}/`, { method: 'DELETE', headers: getHeaders() }).catch(() => {});
+            }).catch(() => {});
         }
-        
-        return { drafts: newDrafts, activeDraftId: newActiveId };
-    }),
+        set((state) => {
+            const newDrafts = { ...state.drafts };
+            delete newDrafts[id];
+            
+            const remainingKeys = Object.keys(newDrafts);
+            let newActiveId = state.activeDraftId;
+            
+            if (state.activeDraftId === id) {
+                newActiveId = remainingKeys.length > 0 ? remainingKeys[0] : null;
+            }
+            
+            return { drafts: newDrafts, activeDraftId: newActiveId };
+        });
+    },
 
     updateDraftHeader: (id, updates) => set((state) => {
         const draft = state.drafts[id];
