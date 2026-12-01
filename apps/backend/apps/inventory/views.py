@@ -723,6 +723,7 @@ def _stock_exists(outlet, today, is_purchase_context, price=None):
 SEARCH_CANDIDATES = 100     # products looked at per search (in-stock ones first)
 SEARCH_IN_STOCK = 30        # shown: matches that are in stock ...
 SEARCH_ZERO_STOCK = 10      # ... then matches that are not
+BILLING_SEARCH_LIMIT = 20   # lighter payload for fast type-ahead on billing
 
 
 def _find_search_candidates(parsed, outlet, today, is_purchase_context):
@@ -827,7 +828,7 @@ def _find_search_candidates(parsed, outlet, today, is_purchase_context):
     return list(fuzzy[:SEARCH_CANDIDATES]), None
 
 
-def _assemble_search_results(products, outlet, today, is_purchase_context, price=None, extras=None):
+def _assemble_search_results(products, outlet, today, is_purchase_context, price=None, extras=None, limit=None):
     """
     The product + stock + batches payload of a search, for products already chosen and ordered.
     In-stock products come first (keeping their order), then out-of-stock ones; `price` = (low, high, target) of a price search narrows each
@@ -927,7 +928,8 @@ def _assemble_search_results(products, outlet, today, is_purchase_context, price
 
         (in_stock if has_stock else zero_stock).append(result)
 
-    return in_stock[:SEARCH_IN_STOCK] + zero_stock[:SEARCH_ZERO_STOCK]
+    combined = in_stock[:SEARCH_IN_STOCK] + zero_stock[:SEARCH_ZERO_STOCK]
+    return combined[:limit] if limit is not None else combined
 
 
 class ProductSearchView(APIView):
@@ -976,7 +978,8 @@ class ProductSearchView(APIView):
             return Response({'data': cached_result}, status=status.HTTP_200_OK)
 
         products, price = _find_search_candidates(parsed, outlet, today, is_purchase_context)
-        results = _assemble_search_results(products, outlet, today, is_purchase_context, price=price)
+        limit = BILLING_SEARCH_LIMIT if context == 'billing' else None
+        results = _assemble_search_results(products, outlet, today, is_purchase_context, price=price, limit=limit)
         cache.set(cache_key, results, 60)
 
         logger.info(f"Returning {len(results)} products for '{query}'")
