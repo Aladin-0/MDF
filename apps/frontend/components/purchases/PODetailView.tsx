@@ -20,7 +20,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useDistributorList } from '@/hooks/usePurchases';
 import { useInvalidatePO, useShortbookGroupItems } from '@/hooks/usePO';
 import { getHeaders } from '@/lib/apiClient';
-import { poApi, PoApiError, money, type PODetail, type POEvent } from '@/lib/poApi';
+import { poApi, PoApiError, money, type PODetail } from '@/lib/poApi';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { ProductSearchDropdown } from '@/components/inventory/ProductSearchDropdown';
@@ -42,18 +42,6 @@ const fromServer = (po: PODetail): DraftLine[] => po.items.map((i) => ({
 const lineTotal = (l: DraftLine) => (Number(l.qty) || 0) * (Number(l.rate) || 0);
 const snapshot = (lines: DraftLine[], notes: string, expected: string, dist: string) =>
     JSON.stringify([lines.map((l) => [l.productId, l.qty, l.rate]), notes, expected, dist]);
-
-const EVENT_TEXT: Record<string, (e: POEvent) => string> = {
-    created: (e) => (e.payload.duplicated_from ? `Created as a copy of ${e.payload.duplicated_from}` : 'Created as a draft'),
-    edited: () => 'Draft edited',
-    sent: (e) => `Sent (${({ whatsapp_link: 'WhatsApp link', pdf_whatsapp: 'PDF via WhatsApp', email: 'email', manual: 'ordered by phone' } as any)[e.payload.channel] ?? e.payload.channel})`,
-    resent: () => 'Sent again',
-    received: (e) => `Received against invoice ${e.payload.invoice || '—'}: ${e.payload.received} of ${e.payload.ordered} packs`,
-    closed_short: (e) => `Closed short${e.payload.returned_to_shortbook ? ` · ${e.payload.returned_to_shortbook} packs back in the Shortbook` : ''}`,
-    cancelled: (e) => `Cancelled: ${e.payload.reason}`,
-    expired: () => 'Expired with nothing received · items returned to the Shortbook',
-    duplicated: (e) => `Copied to ${e.payload.copy}`,
-};
 
 export function PODetailView({ orderId }: { orderId: string }) {
     const outletId = useOutletId();
@@ -311,7 +299,7 @@ export function PODetailView({ orderId }: { orderId: string }) {
                 </div>
             )}
 
-            <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
+            <div>
                 <div className="min-w-0">
                     {/* Desktop table */}
                     <div className="hidden overflow-x-auto rounded-xl border bg-white shadow-sm lg:block">
@@ -407,22 +395,6 @@ export function PODetailView({ orderId }: { orderId: string }) {
                         {editable && lines.length === 0 && <p className="rounded-xl border bg-white p-6 text-center text-sm text-muted-foreground">No items yet. Search a product above, pull low stock, or add from the Shortbook.</p>}
                     </div>
                 </div>
-
-                {/* Activity timeline (saved orders) */}
-                {po && (
-                    <aside className="rounded-xl border bg-white p-4 shadow-sm lg:self-start" aria-label="Activity">
-                        <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Activity</h2>
-                        <ol className="space-y-3">
-                            {[...po.events].reverse().map((e) => (
-                                <li key={e.id} className="border-l-2 border-slate-200 pl-3">
-                                    <p className="text-sm">{(EVENT_TEXT[e.action] ?? (() => e.action))(e)}</p>
-                                    <p className="text-xs text-muted-foreground">{e.userName ? `${e.userName} · ` : ''}{format(new Date(e.at), 'dd MMM, hh:mm a')}</p>
-                                </li>
-                            ))}
-                            {po.events.length === 0 && <li className="text-sm text-muted-foreground">Nothing yet.</li>}
-                        </ol>
-                    </aside>
-                )}
             </div>
 
             {/* Sticky footer */}

@@ -134,7 +134,6 @@ describe('PO detail (saved order)', () => {
         expect(screen.getByRole('button', { name: /Close short/ })).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: /Save draft/ })).not.toBeInTheDocument();
         expect(screen.queryByLabelText('Quantity')).not.toBeInTheDocument();                 // no editable quantity
-        expect(screen.getByText(/Sent \(WhatsApp link\)/)).toBeInTheDocument();             // timeline
     });
 
     it('Receive goods goes to the purchase form with the PO id', async () => {
