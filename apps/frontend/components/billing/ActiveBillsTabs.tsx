@@ -2,7 +2,7 @@
 
 import { useBillingStore } from '@/store/billingStore';
 import { useShallow } from 'zustand/react/shallow';
-import { Plus, X, Calendar, CheckCircle2, AlertCircle, RefreshCw, Lock } from 'lucide-react';
+import { Plus, X, Calendar, CheckCircle2, AlertCircle, RefreshCw, Lock, Calculator } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEffect } from 'react';
 import { format } from 'date-fns';
@@ -118,6 +118,19 @@ export function ActiveBillsTabs() {
                         )}
                     </div>
                 )}
+
+                {/* Calculator Button (Desktop & Tablet) */}
+                <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent('mediflow:calculator'))}
+                    aria-label="Open Calculator (Alt+K)"
+                    title="Calculator (Alt+K)"
+                    className="flex items-center gap-1.5 bg-white border border-slate-200 hover:bg-slate-50 active:scale-95 px-2 py-1.5 rounded-md shadow-xs transition-all cursor-pointer select-none text-slate-700"
+                >
+                    <Calculator className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <span className="hidden xl:inline text-xs font-semibold">Calc</span>
+                    <span className="hidden xl:inline text-[9px] font-mono bg-slate-100 text-slate-600 px-1 py-0.5 rounded font-semibold">Alt+K</span>
+                </button>
 
                 {/* Touch-Friendly Cashier Quick Switch Button */}
                 <button

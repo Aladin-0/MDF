@@ -297,6 +297,14 @@ const BILLING_SHORTCUTS: ShortcutDef[] = [
     bill('lock', 'Alt+L', 'Lock Terminal / Switch Cashier', 'billing.lock'),
     // customer on the bill
     bill('counter', 'Alt+C', 'Counter Bill (no customer, cash sale)', 'billing.counterBill'),
+    {
+        id: 'billing.calculator',
+        keys: ['Alt+K'],
+        label: 'Open / Close Calculator',
+        group: 'Billing',
+        scope: 'billing',
+        action: { type: 'event' },
+    },
     // handled by the billing screen itself
     local('billing.checkout', ['Ctrl+Enter'], 'Collect Payment / Save Bill', 'Billing', 'billing',
         'components/billing/RightBillingRail.tsx (useMagicSubmit)'),

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, Eye, EyeOff, FileText, Lock, Menu, MoreVertical, Receipt, Trash2, UserX } from 'lucide-react';
+import { Calculator, ChevronDown, Eye, EyeOff, FileText, Lock, Menu, MoreVertical, Receipt, Trash2, UserX } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Sidebar } from '@/components/shared/Sidebar';
@@ -201,6 +201,15 @@ export function MobileTopBar() {
                 >
                     {wholesale ? 'Wholesale' : 'Retail'}
                     {!fromQuotation && <ChevronDown className="h-4 w-4" aria-hidden />}
+                </button>
+
+                <button
+                    type="button"
+                    aria-label="Open Calculator"
+                    onClick={() => window.dispatchEvent(new CustomEvent('mediflow:calculator'))}
+                    className="flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center self-center rounded-lg text-blue-700 active:bg-slate-200"
+                >
+                    <Calculator className="h-5 w-5" aria-hidden />
                 </button>
 
                 <button

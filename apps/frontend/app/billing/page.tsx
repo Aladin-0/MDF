@@ -19,6 +19,8 @@ import { useEnterNavigation } from '@/hooks/useEnterNavigation';
 import { useIsPhone } from '@/hooks/useIsPhone';
 import { MobileBilling } from '@/components/billing/mobile/MobileBilling';
 import { SuccessView } from '@/components/billing/mobile/SuccessView';
+import { CalculatorWidget } from '@/components/ui/Calculator';
+import { useShortcutHandler } from '@/hooks/useShortcutHandler';
 
 export default function FullScreenBillingPage() {
     const { isPinVerified, activeDraftId, lastInvoice, setLastInvoice, drafts, createDraft, switchDraft } = useBillingStore(useShallow((s) => ({ isPinVerified: s.isPinVerified, activeDraftId: s.activeDraftId, lastInvoice: s.lastInvoice, setLastInvoice: s.setLastInvoice, drafts: s.drafts, createDraft: s.createDraft, switchDraft: s.switchDraft })));
@@ -27,6 +29,13 @@ export default function FullScreenBillingPage() {
     useSyncBillingSettings();
     const draftsLoaded = useLoadDrafts();
     const [showInvoicePreview, setShowInvoicePreview] = useState(false);
+    const [calcOpen, setCalcOpen] = useState(false);
+    useShortcutHandler('billing.calculator', () => setCalcOpen((v) => !v));
+    useEffect(() => {
+        const onToggle = () => setCalcOpen((v) => !v);
+        window.addEventListener('mediflow:calculator', onToggle);
+        return () => window.removeEventListener('mediflow:calculator', onToggle);
+    }, []);
     const toggleMarginInfo = useBillingStore(s => s.toggleMarginInfo);
     // Phones (< 768px) get their own layout (components/billing/mobile); tablet and desktop keep the screen below, unchanged.
     // null until the browser has been asked: shown as the same "Loading" state, so nobody sees the wrong layout flash.
@@ -174,6 +183,7 @@ export default function FullScreenBillingPage() {
                     invoice={lastInvoice as any}
                     onNewBill={() => setLastInvoice(null)}
                 />
+                {calcOpen && <CalculatorWidget onClose={() => setCalcOpen(false)} />}
             </>
         );
     }
@@ -219,6 +229,7 @@ export default function FullScreenBillingPage() {
                 invoice={lastInvoice as any}
                 onNewBill={() => setLastInvoice(null)}
             />
+            {calcOpen && <CalculatorWidget onClose={() => setCalcOpen(false)} />}
         </div>
     );
 }
