@@ -753,7 +753,16 @@ def _find_search_candidates(parsed, outlet, today, is_purchase_context):
             in_stock=in_stock,
             match_priority=Case(When(composition__istartswith=tokens[0], then=Value(2)), default=Value(1), output_field=IntegerField()),
         ).order_by('-in_stock', '-match_priority', 'name')
-        return list(qs[:SEARCH_CANDIDATES]), None
+        found = list(qs[:SEARCH_CANDIDATES])
+        if found:
+            return found, None
+        # Typo-tolerant fallback for component/salt search (e.g. C,paracetmol)
+        salt_query = ' '.join(tokens)
+        fuzzy_salt = active.annotate(
+            in_stock=in_stock,
+            similarity=TrigramWordSimilarity(salt_query, 'composition'),
+        ).filter(similarity__gte=0.35).order_by('-in_stock', '-similarity', 'name')
+        return list(fuzzy_salt[:SEARCH_CANDIDATES]), None
 
     if parsed.kind == 'price':
         from django.db.models import Subquery, OuterRef, F
@@ -783,9 +792,14 @@ def _find_search_candidates(parsed, outlet, today, is_purchase_context):
     any_field = Q()
     name_all = Q()
     for tok in tokens:
-        any_field &= (Q(name__icontains=tok) | Q(composition__icontains=tok) | Q(manufacturer__icontains=tok))
+        any_field &= (
+            Q(name__icontains=tok)
+            | Q(composition__icontains=tok)
+            | Q(manufacturer__icontains=tok)
+            | Q(aliases__outlet=outlet, aliases__alias_name__icontains=tok)
+        )
         name_all &= Q(name__icontains=tok)
-    qs = active.filter(any_field).annotate(
+    qs = active.filter(any_field).distinct().annotate(
         in_stock=in_stock,
         match_priority=Case(
             When(name__istartswith=query, then=Value(4)),
@@ -800,15 +814,16 @@ def _find_search_candidates(parsed, outlet, today, is_purchase_context):
     if found:
         return found, None
 
-    # Nothing contains every word: tolerate typos ("amoxcilin") by trigram word-similarity.
-    FUZZY_MIN_SIMILARITY = 0.4
+    # Nothing contains every word: tolerate typos ("amoxcilin") or spacing ("dolo650") by trigram word-similarity.
+    FUZZY_MIN_SIMILARITY = 0.35
     fuzzy = active.annotate(
+        in_stock=in_stock,
         similarity=Greatest(
             TrigramWordSimilarity(query, 'name'),
             TrigramWordSimilarity(query, 'composition'),
             output_field=FloatField(),
         )
-    ).filter(similarity__gte=FUZZY_MIN_SIMILARITY).order_by('-similarity', 'name')
+    ).filter(similarity__gte=FUZZY_MIN_SIMILARITY).order_by('-in_stock', '-similarity', 'name')
     return list(fuzzy[:SEARCH_CANDIDATES]), None
 
 
@@ -1118,11 +1133,27 @@ class MasterCatalogSearchView(APIView):
                 default=Value(0),
                 output_field=IntegerField()
             )
-        matched_qs = MasterProduct.objects.filter(is_discontinued=False).filter(match).annotate(
+        matched_qs = MasterProduct.objects.filter(is_discontinued=False).filter(match).distinct().annotate(
             match_priority=priority
         ).order_by('-match_priority', 'name')
 
         products = list(matched_qs[:30])
+        if not products and parsed.kind in ('salt', 'text'):
+            from django.db.models import FloatField
+            from django.db.models.functions import Greatest
+            from django.contrib.postgres.search import TrigramWordSimilarity
+            q_fuzzy = ' '.join(tokens)
+            sim = TrigramWordSimilarity(q_fuzzy, 'composition') if parsed.kind == 'salt' else Greatest(
+                TrigramWordSimilarity(q_fuzzy, 'name'),
+                TrigramWordSimilarity(q_fuzzy, 'composition'),
+                output_field=FloatField(),
+            )
+            products = list(
+                MasterProduct.objects.filter(is_discontinued=False)
+                .annotate(similarity=sim)
+                .filter(similarity__gte=0.35)
+                .order_by('-similarity', 'name')[:30]
+            )
         if not products:
             cache.set(cache_key, [], 60)
             return Response({'data': []}, status=status.HTTP_200_OK)
@@ -1241,11 +1272,24 @@ class InventoryListView(APIView):
 
         # ── LAYER 2: pg_trgm search (uses GIN index, <5ms on 50k products) ────
         if search_query:
-            products = products.filter(
-                Q(name__icontains=search_query) |
-                Q(composition__icontains=search_query) |
-                Q(manufacturer__icontains=search_query)
-            )
+            p_q = parse_query(search_query)
+            if p_q.kind == 'barcode':
+                products = products.filter(Q(barcode=p_q.raw) | Q(name__icontains=p_q.raw))
+            elif p_q.kind == 'salt' and p_q.tokens:
+                comp_q = Q()
+                for tok in p_q.tokens:
+                    comp_q &= Q(composition__icontains=tok)
+                products = products.filter(comp_q)
+            else:
+                text_q = Q()
+                for tok in (p_q.tokens or [search_query]):
+                    text_q &= (
+                        Q(name__icontains=tok)
+                        | Q(composition__icontains=tok)
+                        | Q(manufacturer__icontains=tok)
+                        | Q(aliases__outlet=outlet, aliases__alias_name__icontains=tok)
+                    )
+                products = products.filter(text_q).distinct()
 
         if schedule_type and schedule_type != 'all':
             products = products.filter(schedule_type=schedule_type)

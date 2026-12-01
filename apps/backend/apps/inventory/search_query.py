@@ -23,7 +23,7 @@ _NUM = r'\d+(?:\.\d{1,2})?'
 _PRICE = re.compile(r'^\s*(?P<prefix>[^+]*?)\s*\+\s*(?P<op>[=~<>]?)\s*(?P<a>' + _NUM + r')(?:\s*-\s*(?P<b>' + _NUM + r'))?\s*$')
 PRICE_TOLERANCE = Decimal('0.10')       # "about 175" means 157.50 - 192.50
 PRICE_MIN_TOLERANCE = Decimal('1')      # but never tighter than +/-1 rupee (a Rs 5 item is "about" 4 - 6)
-_SALT = re.compile(r'^\s*[cC]\s*,\s*(?P<rest>.*?)\s*$')
+_SALT = re.compile(r'^\s*[cC]\s*[,:]\s*(?P<rest>.*?)\s*$')
 _BARCODE_CHARS = re.compile(r'^[0-9A-Za-z\-]{6,64}$')
 
 
