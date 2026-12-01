@@ -8,7 +8,7 @@ export function useProductSearch(query: string, context: 'purchase' | 'billing' 
     const [debouncedQuery] = useDebounce(trimmed, 300)
     const outletId = useOutletId()
 
-    return useQuery({
+    const queryResult = useQuery({
         queryKey: ['products', 'search', debouncedQuery, outletId, context],
         queryFn: ({ signal }) => {
             if (!outletId) return Promise.resolve([])
@@ -19,5 +19,12 @@ export function useProductSearch(query: string, context: 'purchase' | 'billing' 
         },
         enabled: debouncedQuery.length >= 2 && !!outletId,
         staleTime: 1000 * 60, // 1 minute client cache
+        retry: 0,
+        networkMode: 'always',
     })
+
+    return {
+        ...queryResult,
+        isDebouncing: trimmed.length >= 2 && trimmed !== debouncedQuery,
+    }
 }

@@ -66,7 +66,7 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
         setTimeout(() => setErrorMsg(''), 8000);
     };
     const {
-        results: visibleResults, isFetching, substituteFor, substituteReason,
+        results: visibleResults, isFetching, searchError, retrySearch, substituteFor, substituteReason,
         openSubstitutes, closeSubstitutes: closeSubstituteView, scanBarcode,
     } = useMedicineSearch({ query: searchQuery, onBarcodeHit: (p) => handleSelectProduct(p), onError: showSearchError });
 
@@ -649,6 +649,18 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                             )}
                             {isFetching && visibleResults.length === 0 ? (
                                 <div className="p-4 text-center text-slate-500 text-sm font-medium">{substituteFor ? 'Finding substitutes...' : 'Searching...'}</div>
+                            ) : searchError && visibleResults.length === 0 ? (
+                                <div className="p-4 text-center text-sm font-medium text-red-600 flex items-center justify-center gap-2">
+                                    <span>Search timed out or failed.</span>
+                                    <button
+                                        type="button"
+                                        onPointerDown={(e) => e.preventDefault()}
+                                        onClick={() => { void retrySearch?.(); }}
+                                        className="rounded border border-red-300 bg-white px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-50"
+                                    >
+                                        Retry
+                                    </button>
+                                </div>
                             ) : visibleResults.length === 0 ? (
                                 <div className="p-4 text-center text-slate-500 text-sm font-medium">
                                     {substituteFor

@@ -247,12 +247,42 @@ const mapProductSearchItem = (item: any) => ({
     }),
 });
 
+async function fetchWithTimeout(url: string, init: RequestInit & { signal?: AbortSignal }, timeoutMs = 8000): Promise<Response> {
+    const controller = new AbortController();
+    let timedOut = false;
+    const onCallerAbort = () => controller.abort();
+    if (init.signal) {
+        if (init.signal.aborted) {
+            controller.abort();
+        } else {
+            init.signal.addEventListener('abort', onCallerAbort, { once: true });
+        }
+    }
+    const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+    }, timeoutMs);
+    try {
+        return await fetch(url, { ...init, signal: controller.signal });
+    } catch (err: any) {
+        if (timedOut) {
+            throw { detail: 'Search request timed out. Please try again.', status: 408 };
+        }
+        throw err;
+    } finally {
+        clearTimeout(timer);
+        if (init.signal) {
+            init.signal.removeEventListener('abort', onCallerAbort);
+        }
+    }
+}
+
 const realProductsApi = {
     search: async (q: string, outletId: string, context: 'purchase' | 'billing' | '' = 'purchase', signal?: AbortSignal): Promise<ProductSearchResult[]> => {
         // context=purchase → backend shows all active batches regardless of expiry
         // context=billing  → backend only shows non-expired batches (safe for selling)
         const contextParam = context ? `&context=${context}` : '';
-        const response = await fetch(
+        const response = await fetchWithTimeout(
             `${API_URL}/products/search/?q=${encodeURIComponent(q)}&outletId=${outletId}${contextParam}`,
             { headers: getHeaders(), signal }
         );
@@ -263,7 +293,7 @@ const realProductsApi = {
     /** Other brands with the same salt(s) as `productId` (same strength / form first, in stock first). `reason: 'no_composition'` when the product has no salt recorded. */
     substitutes: async (productId: string, outletId: string, context: 'purchase' | 'billing' | '' = 'billing', signal?: AbortSignal): Promise<{ products: ProductSearchResult[]; reason?: string }> => {
         const contextParam = context ? `&context=${context}` : '';
-        const response = await fetch(
+        const response = await fetchWithTimeout(
             `${API_URL}/products/${productId}/substitutes/?outletId=${outletId}${contextParam}`,
             { headers: getHeaders(), signal }
         );
@@ -282,7 +312,7 @@ const realProductsApi = {
         return data.data || [];
     },
     catalogSearch: async (q: string, outletId: string, signal?: AbortSignal): Promise<ProductSearchResult[]> => {
-        const response = await fetch(
+        const response = await fetchWithTimeout(
             `${API_URL}/products/catalog/search/?q=${encodeURIComponent(q)}&outletId=${outletId}`,
             { headers: getHeaders(), signal }
         );

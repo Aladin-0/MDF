@@ -27,7 +27,13 @@ interface Options {
  */
 export function useMedicineSearch({ query, onBarcodeHit, onError, context = 'billing' }: Options) {
     const outletId = useOutletId() as string;
-    const { data: searchResults = [], isFetching: searchFetching } = useProductSearch(query, context);
+    const {
+        data: searchResults = [],
+        isFetching: searchFetching,
+        isError: searchError = false,
+        isDebouncing = false,
+        refetch: retrySearch,
+    } = useProductSearch(query, context);
 
     const [substituteFor, setSubstituteFor] = useState<SubstituteTarget | null>(null);
     const [substituteResults, setSubstituteResults] = useState<ProductSearchResult[]>([]);
@@ -79,7 +85,9 @@ export function useMedicineSearch({ query, onBarcodeHit, onError, context = 'bil
 
     return {
         results: substituteFor ? substituteResults : searchResults,
-        isFetching: substituteFor ? substituteLoading : searchFetching,
+        isFetching: substituteFor ? substituteLoading : (searchFetching || isDebouncing),
+        searchError: substituteFor ? false : searchError,
+        retrySearch,
         substituteFor,
         substituteReason,
         openSubstitutes,
