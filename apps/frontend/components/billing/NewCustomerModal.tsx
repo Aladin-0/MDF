@@ -64,7 +64,7 @@ export function NewCustomerModal({ open, onClose, outletId, initialQuery = '', o
             } as unknown as Ledger);
             onClose();
         } catch (err) {
-            setError((err as any)?.response?.data?.detail ?? apiErrorMessage(err));
+            setError(apiErrorMessage(err));
         } finally {
             setBusy(false);
         }

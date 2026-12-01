@@ -344,27 +344,29 @@ export function LedgerPicker({
                         )}
                     </div>
 
-                    <div className="p-2 bg-slate-50 border-t border-slate-100">
-                        <button 
-                            type="button"
-                            className="w-full flex items-center justify-center gap-2 py-2.5 min-h-[40px] text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 rounded transition-colors border border-blue-100 select-none"
-                            onPointerDown={(e) => {
-                                if (e.pointerType === 'mouse') {
+                    {!(filteredLedgers.length === 0 && onAddNew && searchQuery.trim()) && (
+                        <div className="p-2 bg-slate-50 border-t border-slate-100">
+                            <button 
+                                type="button"
+                                className="w-full flex items-center justify-center gap-2 py-2.5 min-h-[40px] text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 active:bg-blue-200 rounded transition-colors border border-blue-100 select-none"
+                                onPointerDown={(e) => {
+                                    if (e.pointerType === 'mouse') {
+                                        e.preventDefault();
+                                    }
+                                }}
+                                onClick={(e) => {
                                     e.preventDefault();
-                                }
-                            }}
-                            onClick={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                setIsOpen(false);
-                                if (onAddNew) onAddNew(searchQuery.trim());
-                                else setIsCreateOpen(true);
-                            }}
-                        >
-                            <Plus className="w-3.5 h-3.5" />
-                            ADD NEW {onAddNew ? 'CUSTOMER' : defaultGroupName ? defaultGroupName.replace('Sundry ', '').toUpperCase() : 'RECORD'}
-                        </button>
-                    </div>
+                                    e.stopPropagation();
+                                    setIsOpen(false);
+                                    if (onAddNew) onAddNew(searchQuery.trim());
+                                    else setIsCreateOpen(true);
+                                }}
+                            >
+                                <Plus className="w-3.5 h-3.5" />
+                                ADD NEW {onAddNew ? 'CUSTOMER' : defaultGroupName ? defaultGroupName.replace('Sundry ', '').toUpperCase() : 'RECORD'}
+                            </button>
+                        </div>
+                    )}
                 </div>
             )}
 

@@ -85,13 +85,14 @@ api.interceptors.response.use(
             }
         }
 
+        const detail = typeof error.response?.data?.detail === 'string' ? (error.response.data.detail as string) : undefined;
         // Format structured API Error
         const apiError = {
             code: error.response?.data?.error?.code || 'UNKNOWN_ERROR',
-            message: error.response?.data?.error?.message || error.message || 'An unexpected error occurred',
+            message: error.response?.data?.error?.message || detail || error.message || 'An unexpected error occurred',
             details: error.response?.data?.error?.details,
             // the plain sentence the server sent back (DRF's {detail}) and the HTTP status, for screens that want to show them
-            detail: typeof error.response?.data?.detail === 'string' ? error.response.data.detail as string : undefined,
+            detail,
             status: error.response?.status as number | undefined,
         };
 

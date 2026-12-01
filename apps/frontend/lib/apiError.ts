@@ -13,6 +13,7 @@ export function apiErrorMessage(err: unknown, fallback = 'Something went wrong. 
     if (typeof e.message === 'string' && e.message) return e.message;
     if (typeof e.detail === 'string' && e.detail) return e.detail;
     if (typeof e.error === 'string' && e.error) return e.error;
+    if (typeof e.error?.detail === 'string' && e.error.detail) return e.error.detail;
     if (typeof e.error?.message === 'string') return e.error.message;
     // Inventory / product validation: {errors: {packUnit: "A strip is counted in tablets..."}}
     if (e.errors && typeof e.errors === 'object') {
