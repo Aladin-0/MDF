@@ -7,7 +7,9 @@ from apps.inventory.views import (
 )
 
 from apps.inventory.ledger_views import AssignSupplierView, BatchTraceView, StockLedgerProductsView, StockLedgerHealthView
-from apps.inventory.expiry_views import ExpiryListView, ExpiryExportView, ExpiryRemoveView
+from apps.inventory.expiry_views import (
+    ExpiryChallanDetailView, ExpiryChallanListCreateView, ExpiryExportView, ExpiryListView, ExpiryRemoveView,
+)
 from apps.inventory.marg_import_views import (
     MargImportAnswersView, MargImportApplyView, MargImportChoicesView, MargImportDifferencesView, MargImportFileView,
     MargImportRunView, MargImportView, MargStockChoicesView, MargStockRowsView,
@@ -29,6 +31,8 @@ urlpatterns = [
     path('inventory/expiry/', ExpiryListView.as_view(), name='inventory-expiry'),
     path('inventory/expiry/export/', ExpiryExportView.as_view(), name='inventory-expiry-export'),
     path('inventory/expiry/remove/', ExpiryRemoveView.as_view(), name='inventory-expiry-remove'),
+    path('inventory/expiry/challans/', ExpiryChallanListCreateView.as_view(), name='inventory-expiry-challans'),
+    path('inventory/expiry/challans/<uuid:challan_id>/', ExpiryChallanDetailView.as_view(), name='inventory-expiry-challan-detail'),
     path('inventory/marg-import/', MargImportView.as_view(), name='marg-import'),
     path('inventory/marg-import/<uuid:run_id>/', MargImportRunView.as_view(), name='marg-import-run'),
     path('inventory/marg-import/<uuid:run_id>/answers/', MargImportAnswersView.as_view(), name='marg-import-answers'),

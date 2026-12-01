@@ -91,6 +91,59 @@ class ExpiryListView(APIView):
         return Response(body)
 
 
+class ExpiryChallanListCreateView(APIView):
+    """List 1-year+ expiry challan archive (GET) or create a multi-bill return challan (POST, Manager+)."""
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method == 'GET' else [IsManagerOrAbove()]
+
+    def get(self, request):
+        outlet = _outlet(request)
+        if not outlet:
+            return _bad('Outlet not found', 'OUTLET_NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        try:
+            res = ex.list_challans(outlet, request.query_params, _show_rates(request))
+        except ex.ExpiryParamError as e:
+            return _bad(str(e), 'BAD_FILTER')
+        return Response(res)
+
+    def post(self, request):
+        outlet = _outlet(request)
+        if not outlet:
+            return _bad('Outlet not found', 'OUTLET_NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        err = _check_password(request)
+        if err:
+            return err
+        items = request.data.get('items')
+        if not isinstance(items, list):
+            return _bad('items must be a list')
+        try:
+            challan = ex.create_return_challan(
+                outlet=outlet,
+                items=items,
+                distributor_id=request.data.get('distributorId'),
+                notes=str(request.data.get('notes') or ''),
+                staff=request.user,
+                actor=request.user,
+            )
+        except ex.RemovalError as e:
+            return _bad(e.message, e.code, batchId=e.batch_id)
+        bump_inventory_cache(outlet.id)
+        return Response(ex.challan_detail(outlet, challan.id, _show_rates(request)), status=status.HTTP_201_CREATED)
+
+
+class ExpiryChallanDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, challan_id):
+        outlet = _outlet(request)
+        if not outlet:
+            return _bad('Outlet not found', 'OUTLET_NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        detail = ex.challan_detail(outlet, challan_id, _show_rates(request))
+        if not detail:
+            return _bad('Challan not found', 'NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        return Response(detail)
+
+
 class ExpiryExportView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -131,6 +184,21 @@ class ExpiryExportView(APIView):
         return self._file(request, outlet, rows, f'{len(rows)} selected batches · generated {today.strftime("%d %b %Y")}')
 
 
+def _check_password(request):
+    password = str(request.data.get('password') or '')
+    if not password:
+        return _bad('Enter your password to confirm', 'PASSWORD_REQUIRED')
+    wait = PASSWORD_LIMITER.blocked_for(request.user.id)
+    if wait:
+        return _bad(f'Too many wrong passwords. Try again in {max(wait // 60, 1)} minute(s).', 'TOO_MANY_ATTEMPTS', status.HTTP_429_TOO_MANY_REQUESTS)
+    # NOT a 401: the app treats every 401 as "your login expired" and signs the person out
+    if not ex.confirms_identity(request.user, password):
+        PASSWORD_LIMITER.record_failure(request.user.id)
+        return _bad('Wrong password', 'WRONG_PASSWORD')
+    PASSWORD_LIMITER.reset(request.user.id)
+    return None
+
+
 class ExpiryRemoveView(APIView):
     """Write off many batches at once. Manager and above (the same right as a single stock adjustment)."""
     permission_classes = [IsManagerOrAbove]
@@ -139,17 +207,9 @@ class ExpiryRemoveView(APIView):
         outlet = _outlet(request)
         if not outlet:
             return _bad('Outlet not found', 'OUTLET_NOT_FOUND', status.HTTP_404_NOT_FOUND)
-        password = str(request.data.get('password') or '')
-        if not password:
-            return _bad('Enter your password to confirm', 'PASSWORD_REQUIRED')
-        wait = PASSWORD_LIMITER.blocked_for(request.user.id)
-        if wait:
-            return _bad(f'Too many wrong passwords. Try again in {max(wait // 60, 1)} minute(s).', 'TOO_MANY_ATTEMPTS', status.HTTP_429_TOO_MANY_REQUESTS)
-        # NOT a 401: the app treats every 401 as "your login expired" and signs the person out
-        if not ex.confirms_identity(request.user, password):
-            PASSWORD_LIMITER.record_failure(request.user.id)
-            return _bad('Wrong password', 'WRONG_PASSWORD')
-        PASSWORD_LIMITER.reset(request.user.id)
+        err = _check_password(request)
+        if err:
+            return err
 
         items = request.data.get('items')
         if not isinstance(items, list):
@@ -170,3 +230,56 @@ class ExpiryRemoveView(APIView):
             for d in done:
                 d.pop('costValue', None)
         return Response(body)
+
+
+class ExpiryChallanListCreateView(APIView):
+    """List 1-year+ expiry challan archive (GET) or create a multi-bill return challan (POST, Manager+)."""
+    def get_permissions(self):
+        return [IsAuthenticated()] if self.request.method == 'GET' else [IsManagerOrAbove()]
+
+    def get(self, request):
+        outlet = _outlet(request)
+        if not outlet:
+            return _bad('Outlet not found', 'OUTLET_NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        try:
+            res = ex.list_challans(outlet, request.query_params, _show_rates(request))
+        except ex.ExpiryParamError as e:
+            return _bad(str(e), 'BAD_FILTER')
+        return Response(res)
+
+    def post(self, request):
+        outlet = _outlet(request)
+        if not outlet:
+            return _bad('Outlet not found', 'OUTLET_NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        err = _check_password(request)
+        if err:
+            return err
+        items = request.data.get('items')
+        if not isinstance(items, list):
+            return _bad('items must be a list')
+        try:
+            challan = ex.create_return_challan(
+                outlet=outlet,
+                items=items,
+                distributor_id=request.data.get('distributorId'),
+                notes=str(request.data.get('notes') or ''),
+                staff=request.user,
+                actor=request.user,
+            )
+        except ex.RemovalError as e:
+            return _bad(e.message, e.code, batchId=e.batch_id)
+        bump_inventory_cache(outlet.id)
+        return Response(ex.challan_detail(outlet, challan.id, _show_rates(request)), status=status.HTTP_201_CREATED)
+
+
+class ExpiryChallanDetailView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, challan_id):
+        outlet = _outlet(request)
+        if not outlet:
+            return _bad('Outlet not found', 'OUTLET_NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        detail = ex.challan_detail(outlet, challan_id, _show_rates(request))
+        if not detail:
+            return _bad('Challan not found', 'NOT_FOUND', status.HTTP_404_NOT_FOUND)
+        return Response(detail)

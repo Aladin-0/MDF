@@ -414,3 +414,96 @@ class MargImportRun(models.Model):
 
     def __str__(self):
         return f'Marg import {self.company} -> {self.outlet_id} ({self.status})'
+
+
+class ExpiryChallan(models.Model):
+    """
+    Permanent archive of expired / damaged / returned stock removed from inventory (retained 1+ year).
+    Holds a frozen snapshot of the outlet, distributor, and GST totals for Marg-style Expiry Challan printing.
+    """
+    KIND_RETURN = 'RETURN'
+    KIND_WRITEOFF = 'WRITEOFF'
+    KIND_CHOICES = [(KIND_RETURN, 'Return Challan'), (KIND_WRITEOFF, 'Stock Write-off')]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    outlet = models.ForeignKey('core.Outlet', on_delete=models.CASCADE, related_name='expiry_challans')
+    challan_no = models.CharField(max_length=50)
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_WRITEOFF)
+    adjustment_type = models.CharField(max_length=20, default='EXPIRED')
+    challan_date = models.DateField(default=timezone.now)
+
+    distributor = models.ForeignKey(
+        'purchases.Distributor', null=True, blank=True, on_delete=models.SET_NULL, related_name='expiry_challans'
+    )
+    distributor_name = models.CharField(max_length=255, blank=True, default='')
+    distributor_address = models.TextField(blank=True, default='')
+    distributor_phone = models.CharField(max_length=30, blank=True, default='')
+    distributor_gstin = models.CharField(max_length=20, blank=True, default='')
+    distributor_dl_no = models.CharField(max_length=100, blank=True, default='')
+
+    subtotal = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    cgst_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    sgst_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    igst_amount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    round_off = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    grand_total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    notes = models.TextField(blank=True, default='')
+
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-challan_date', '-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['outlet', 'challan_no'], name='uniq_expiry_challan_per_outlet'),
+        ]
+        indexes = [
+            models.Index(fields=['outlet', '-challan_date'], name='inv_expchallan_outlet_date_idx'),
+            models.Index(fields=['outlet', 'distributor'], name='inv_expchallan_outlet_dist_idx'),
+        ]
+
+    def __str__(self):
+        return f'{self.challan_no} ({self.kind})'
+
+
+class ExpiryChallanItem(models.Model):
+    """Frozen line-item snapshot for an ExpiryChallan (preserved even if the batch or product changes later)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    challan = models.ForeignKey(ExpiryChallan, on_delete=models.CASCADE, related_name='items')
+    batch = models.ForeignKey('inventory.Batch', null=True, blank=True, on_delete=models.SET_NULL, related_name='expiry_challan_items')
+    stock_adjustment = models.ForeignKey(
+        'inventory.StockAdjustment', null=True, blank=True, on_delete=models.SET_NULL, related_name='expiry_challan_items'
+    )
+
+    product_name = models.CharField(max_length=255)
+    mfg_name = models.CharField(max_length=255, blank=True, default='')
+    pack_label = models.CharField(max_length=50, blank=True, default='')
+    hsn_code = models.CharField(max_length=20, blank=True, default='')
+    batch_no = models.CharField(max_length=100)
+    expiry_date = models.DateField()
+
+    source_bill_no = models.CharField(max_length=100, blank=True, default='')
+    source_bill_date = models.DateField(null=True, blank=True)
+
+    qty_strips = models.IntegerField(default=0)
+    qty_loose = models.IntegerField(default=0)
+    pack_size = models.IntegerField(default=1)
+    free_qty = models.IntegerField(default=0)
+    packs = models.DecimalField(max_digits=12, decimal_places=3, default=0)
+
+    mrp = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    rate = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    discount_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    gst_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    taxable_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    cgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    sgst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    igst_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    line_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return f'{self.product_name} ({self.batch_no})'
