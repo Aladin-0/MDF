@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ExpiryChallanModal } from '../ExpiryChallanModal';
 import { ExpiryHistoryTab } from '../ExpiryHistoryTab';
@@ -113,6 +113,12 @@ describe('ExpiryChallanModal & ExpiryHistoryTab', () => {
         expect(screen.getByText('Exp. Goods Not For Re-Use')).toBeInTheDocument();
         expect(screen.getByText('Rs. Four Hundred and Fourteen only')).toBeInTheDocument();
         expect(screen.getByText(/Receiver Stamp & Sign/)).toBeInTheDocument();
+
+        // Paper size switcher (A4 / A5 / A5 Landscape)
+        fireEvent.click(screen.getByRole('button', { name: 'A5' }));
+        expect(screen.getByRole('button', { name: /Print \/ PDF \(A5\)/ })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'A5 Landscape' }));
+        expect(screen.getByRole('button', { name: /Print \/ PDF \(A5 Landscape\)/ })).toBeInTheDocument();
     });
 
     it('renders the 1-year Expiry History & Challans archive list', async () => {
