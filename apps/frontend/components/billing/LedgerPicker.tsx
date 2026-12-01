@@ -344,7 +344,7 @@ export function LedgerPicker({
                         )}
                     </div>
 
-                    {!(filteredLedgers.length === 0 && onAddNew && searchQuery.trim()) && (
+                    {!(!isFetching && ledgers.length === 0 && onAddNew && searchQuery.trim()) && (
                         <div className="p-2 bg-slate-50 border-t border-slate-100">
                             <button 
                                 type="button"
