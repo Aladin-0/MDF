@@ -263,10 +263,32 @@ export function InlineRowEditor({ item, saleType = 'RETAIL', onSave, onCancel, o
                                                     )}
                                                 </span>
                                             </div>
-                                            <div className="mt-2 pt-2 border-t border-slate-100 flex items-center">
-                                                <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded text-[10px] font-bold tracking-wider uppercase">
-                                                    {batch.qtyStrips} {batch.packUnit} stock
-                                                </span>
+                                            <div className="mt-2 pt-2 border-t border-slate-100 flex items-center gap-1.5 flex-wrap">
+                                                {(() => {
+                                                    const typedUnits = isSelected
+                                                        ? ((parseInt(qtyStrips) || 0) + (parseInt(freeQtyStrips) || 0)) * (batch.packSize || 1) +
+                                                          (parseInt(effectiveQtyLoose) || 0) +
+                                                          (parseInt(effectiveFreeLoose) || 0)
+                                                        : 0;
+                                                    const rem = batchRemainingStock(batch, typedUnits);
+                                                    return (
+                                                        <>
+                                                            <span className={cn(
+                                                                "px-2 py-1 rounded text-[10px] font-bold tracking-wider uppercase",
+                                                                rem.remainingUnits > 0 ? "bg-blue-100 text-blue-700" : "bg-red-100 text-red-700"
+                                                            )}>
+                                                                {hasLoose && rem.qtyLoose > 0
+                                                                    ? `${rem.qtyStrips} Str + ${rem.qtyLoose} Ls left`
+                                                                    : `${rem.qtyStrips} ${batch.packUnit} left`}
+                                                            </span>
+                                                            {isSelected && typedUnits > 0 && (
+                                                                <span className="text-[10px] font-medium text-slate-500">
+                                                                    (max {batch.qtyStrips})
+                                                                </span>
+                                                            )}
+                                                        </>
+                                                    );
+                                                })()}
                                             </div>
                                         </div>
                                     );
