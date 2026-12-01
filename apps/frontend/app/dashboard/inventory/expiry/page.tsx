@@ -9,8 +9,11 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TablePagination } from '@/components/shared/TablePagination';
 import { AssignSupplierDialog } from '@/components/expiry/AssignSupplierDialog';
+import { CreateChallanDialog } from '@/components/expiry/CreateChallanDialog';
 import { ExpiryActionBar } from '@/components/expiry/ExpiryActionBar';
+import { ExpiryChallanModal } from '@/components/expiry/ExpiryChallanModal';
 import { ExpiryFilterBar } from '@/components/expiry/ExpiryFilterBar';
+import { ExpiryHistoryTab } from '@/components/expiry/ExpiryHistoryTab';
 import { ExpiryList } from '@/components/expiry/ExpiryList';
 import { ExpirySummary } from '@/components/expiry/ExpirySummary';
 import { RemoveStockDialog } from '@/components/expiry/RemoveStockDialog';
@@ -20,7 +23,7 @@ import { useOutletId } from '@/hooks/useOutletId';
 import { useDistributors } from '@/hooks/usePurchases';
 import { useToast } from '@/hooks/use-toast';
 import { apiErrorMessage } from '@/lib/apiError';
-import { downloadExpiryExport, downloadExpirySelected, fetchAllExpiryRows, fetchExpiry, type AssignResult, type RemoveResult } from '@/lib/expiryApi';
+import { downloadExpiryExport, downloadExpirySelected, fetchAllExpiryRows, fetchExpiry, type AssignResult, type ExpiryChallanDetail, type RemoveResult } from '@/lib/expiryApi';
 import {
     EMPTY_SELECTION, PAGE_SIZES, isAskable, selectEverything, selectionTotals, serverParams, togglePage, toggleId,
     type ExpiryRow, type Selection,
@@ -34,10 +37,12 @@ function ExpiryManagerView() {
     const { filters, update } = useExpiryFilters();
     const distributors = useDistributors();
 
+    const [tab, setTab] = useState<'near' | 'history'>('near');
     const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
     const [known, setKnown] = useState<Record<string, ExpiryRow>>({});
     const [busy, setBusy] = useState<'export' | 'rows' | 'ids' | null>(null);
-    const [dialog, setDialog] = useState<{ kind: 'remove' | 'return' | 'assign'; rows: ExpiryRow[] } | null>(null);
+    const [dialog, setDialog] = useState<{ kind: 'remove' | 'return' | 'assign' | 'challan'; rows: ExpiryRow[] } | null>(null);
+    const [activeChallan, setActiveChallan] = useState<ExpiryChallanDetail | null>(null);
 
     const askable = isAskable(filters);
     // what MATCHES (not the page): a change here invalidates what is ticked
@@ -81,7 +86,7 @@ function ExpiryManagerView() {
         const want = new Set(selection.ids);
         return all.filter((r) => want.has(r.id));
     };
-    const open = (kind: 'remove' | 'return' | 'assign') => run('rows', async () => {
+    const open = (kind: 'remove' | 'return' | 'assign' | 'challan') => run('rows', async () => {
         const rows = await resolveRows();
         if (rows.length === 0) { toast({ variant: 'destructive', title: 'Those batches have changed', description: 'Refresh the list and select again.' }); return; }
         setDialog({ kind, rows });
@@ -128,11 +133,22 @@ function ExpiryManagerView() {
                     <h1 className="text-2xl font-semibold tracking-tight [text-wrap:balance]">Expiry Manager</h1>
                     <p className="mt-1 text-sm text-muted-foreground">Find stock that is close to expiry, send it back, or take it out of inventory</p>
                 </div>
-                <Button type="button" variant="outline" onClick={() => { setSelection(EMPTY_SELECTION); void exportNow(); }} disabled={exportAllDisabled} className="max-sm:w-full">
-                    {busy === 'export' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />} Export all to Excel
-                </Button>
+                {tab === 'near' && (
+                    <Button type="button" variant="outline" onClick={() => { setSelection(EMPTY_SELECTION); void exportNow(); }} disabled={exportAllDisabled} className="max-sm:w-full">
+                        {busy === 'export' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />} Export all to Excel
+                    </Button>
+                )}
             </header>
 
+            <div className="flex gap-2 border-b pb-2">
+                <Button type="button" size="sm" variant={tab === 'near' ? 'default' : 'ghost'} onClick={() => setTab('near')}>Near Expiry</Button>
+                <Button type="button" size="sm" variant={tab === 'history' ? 'default' : 'ghost'} onClick={() => setTab('history')}>Expiry History &amp; Challans</Button>
+            </div>
+
+            {tab === 'history' ? (
+                <ExpiryHistoryTab outletId={outletId} onOpenChallan={setActiveChallan} />
+            ) : (
+            <>
             <ExpiryFilterBar filters={filters} distributors={(distributors.data ?? []).map((d: any) => ({ id: d.id, name: d.name }))} onChange={update} />
 
             {!askable ? (
@@ -190,19 +206,37 @@ function ExpiryManagerView() {
                 </>
             )}
 
-            {selection.ids.length > 0 && (
+            {tab === 'near' && selection.ids.length > 0 && (
                 <ExpiryActionBar
                     batches={totals.batches} costValue={totals.costValue} mrpValue={totals.mrpValue}
                     busy={busy === 'export' ? 'export' : busy === 'rows' ? 'rows' : null}
-                    onExport={() => void exportNow()} onAssign={() => void open('assign')} onReturn={() => void open('return')} onRemove={() => void open('remove')}
+                    onExport={() => void exportNow()} onAssign={() => void open('assign')} onChallan={() => void open('challan')} onReturn={() => void open('return')} onRemove={() => void open('remove')}
                     onClear={() => setSelection(EMPTY_SELECTION)}
                 />
+            )}
+            </>
             )}
 
             {/* mounted only while open: it holds a PIN and a quantity form */}
             {dialog?.kind === 'remove' && <RemoveStockDialog rows={dialog.rows} outletId={outletId} onClose={() => setDialog(null)} onDone={(r) => removed.current(r)} />}
             {dialog?.kind === 'assign' && <AssignSupplierDialog rows={dialog.rows} outletId={outletId} distributors={(distributors.data ?? []).map((d: any) => ({ id: d.id, name: d.name }))} onClose={() => setDialog(null)} onDone={assigned} />}
             {dialog?.kind === 'return' && <ReturnToDistributorDialog rows={dialog.rows} onClose={() => setDialog(null)} />}
+            {dialog?.kind === 'challan' && (
+                <CreateChallanDialog
+                    rows={dialog.rows}
+                    outletId={outletId}
+                    distributors={(distributors.data ?? []).map((d: any) => ({ id: d.id, name: d.name }))}
+                    onClose={() => setDialog(null)}
+                    onCreated={async (ch) => {
+                        setDialog(null);
+                        setSelection(EMPTY_SELECTION);
+                        await queryClient.invalidateQueries({ queryKey: ['inventory'] });
+                        setActiveChallan(ch);
+                        toast({ title: `Challan ${ch.challanNo} created`, description: 'Stock removed and challan saved to 1-year history.' });
+                    }}
+                />
+            )}
+            <ExpiryChallanModal challan={activeChallan} onClose={() => setActiveChallan(null)} />
         </div>
     );
 }

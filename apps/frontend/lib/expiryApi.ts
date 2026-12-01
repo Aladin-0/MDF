@@ -82,3 +82,102 @@ export async function assignBatchSupplier(outletId: string, batchIds: string[], 
     await assertOk(res);
     return res.json();
 }
+
+export interface ExpiryChallanSummary {
+    id: string;
+    challanNo: string;
+    kind: 'RETURN' | 'WRITEOFF';
+    adjustmentType: string;
+    challanDate: string;
+    distributorId: string | null;
+    distributorName: string;
+    itemCount: number;
+    totalPacks: number;
+    notes: string;
+    createdAt: string;
+    subtotal?: number;
+    gstAmount?: number;
+    grandTotal?: number;
+}
+
+export interface ExpiryChallanItem {
+    sn: number;
+    id: string;
+    productName: string;
+    mfgName: string;
+    packLabel: string;
+    hsnCode: string;
+    batchNo: string;
+    expiryDate: string;
+    sourceBillNo: string;
+    sourceBillDate: string | null;
+    qtyStrips: number;
+    qtyLoose: number;
+    packSize: number;
+    freeQty: number;
+    packs: number;
+    mrp: number;
+    rate?: number;
+    discountPct?: number;
+    gstRate?: number;
+    sgstPct?: number;
+    cgstPct?: number;
+    igstPct?: number;
+    taxableAmount?: number;
+    cgstAmount?: number;
+    sgstAmount?: number;
+    igstAmount?: number;
+    lineTotal?: number;
+}
+
+export interface GstSlabRow {
+    rate: number;
+    taxable: number;
+    discount: number;
+    sgst: number;
+    cgst: number;
+    igst: number;
+    totalGst: number;
+}
+
+export interface ExpiryChallanDetail {
+    id: string;
+    challanNo: string;
+    kind: 'RETURN' | 'WRITEOFF';
+    adjustmentType: string;
+    challanDate: string;
+    notes: string;
+    outlet: { name: string; address: string; phone: string; gstin: string; drugLicenseNo: string };
+    distributor: { id: string | null; name: string; address: string; phone: string; gstin: string; drugLicenseNo: string };
+    items: ExpiryChallanItem[];
+    totals?: { subtotal: number; discountAmount: number; cgstAmount: number; sgstAmount: number; igstAmount: number; roundOff: number; grandTotal: number };
+    gstSlabs?: GstSlabRow[];
+}
+
+export async function fetchExpiryChallans(outletId: string, params: { from?: string; to?: string; kind?: string; q?: string } = {}): Promise<{ data: ExpiryChallanSummary[]; from: string; to: string }> {
+    const p = new URLSearchParams({ outletId });
+    if (params.from) p.set('from', params.from);
+    if (params.to) p.set('to', params.to);
+    if (params.kind) p.set('kind', params.kind);
+    if (params.q?.trim()) p.set('q', params.q.trim());
+    const res = await fetch(`${API_URL}/inventory/expiry/challans/?${p}`, { headers: getHeaders() });
+    await assertOk(res);
+    return res.json();
+}
+
+export async function fetchExpiryChallanDetail(outletId: string, challanId: string): Promise<ExpiryChallanDetail> {
+    const res = await fetch(`${API_URL}/inventory/expiry/challans/${challanId}/?outletId=${encodeURIComponent(outletId)}`, { headers: getHeaders() });
+    await assertOk(res);
+    return res.json();
+}
+
+export async function createExpiryReturnChallan(
+    outletId: string,
+    payload: { distributorId?: string | null; notes?: string; password: string; items: { batchId: string; qtyStrips?: number; qtyLoose?: number }[] },
+): Promise<ExpiryChallanDetail> {
+    const res = await fetch(`${API_URL}/inventory/expiry/challans/?outletId=${encodeURIComponent(outletId)}`, {
+        method: 'POST', headers: getHeaders(), body: JSON.stringify(payload),
+    });
+    await assertOk(res);
+    return res.json();
+}
