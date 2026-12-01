@@ -291,7 +291,7 @@ export function AddToShortbook({ open, onClose, initialProduct }: { open: boolea
     };
 
     return (
-        <ModalShell open={open} onClose={onClose} title="Add to Shortbook" size="md"
+        <ModalShell open={open} onClose={onClose} title="Add to Shortbook" size="lg"
             footer={<>
                 <Button className="flex-1" onClick={() => save(false)} disabled={busy || !canAdd}>{busy ? 'Adding…' : 'Add'}</Button>
                 <Button variant="outline" onClick={() => save(true)} disabled={busy || !canAdd}>Add &amp; next</Button>
@@ -359,7 +359,7 @@ export function AddToShortbook({ open, onClose, initialProduct }: { open: boolea
                 </ModalSection>
 
                 <ModalSection title="Reason">
-                    <div role="radiogroup" aria-label="Reason" className="grid grid-cols-2 gap-2">
+                    <div role="radiogroup" aria-label="Reason" className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {[{ id: false, title: 'Stock needed', text: 'Running low or out of stock' }, { id: true, title: 'Customer request', text: 'A customer asked for it' }].map((o) => (
                             <button key={String(o.id)} type="button" role="radio" aria-checked={forCustomer === o.id} onClick={() => setForCustomer(o.id)}
                                 className={cn('rounded-lg border p-2.5 text-left transition-colors', forCustomer === o.id ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'border-input hover:bg-muted')}>

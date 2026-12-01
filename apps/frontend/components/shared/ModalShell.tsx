@@ -43,7 +43,7 @@ export function ModalShell({ open, onClose, title, size = 'md', footer, children
                     <button type="button" aria-label="Close" onClick={onClose} className="p-1.5 rounded hover:bg-muted"><X className="w-4 h-4" /></button>
                 </div>
                 <div className="overflow-y-auto flex-1 px-4 sm:px-6 py-4 space-y-6">{children}</div>
-                {footer && <div className="flex gap-3 px-4 sm:px-6 py-3 sm:py-4 border-t shrink-0">{footer}</div>}
+                {footer && <div className="flex flex-wrap gap-2 sm:gap-3 px-4 sm:px-6 py-3 sm:py-4 border-t shrink-0">{footer}</div>}
             </div>
         </div>,
         document.body,

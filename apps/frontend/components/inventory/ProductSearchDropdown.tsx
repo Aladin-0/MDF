@@ -31,6 +31,66 @@ export function ProductSearchDropdown({ onSelect, context = 'purchase', placehol
         setQuery('');
     };
 
+    const showList = isFetching || searchResults.length > 0 || query.trim().length >= 2;
+
+    const resultsMarkup = (
+        <CommandList className="max-h-64 overflow-y-auto">
+            {isFetching && searchResults.length === 0 ? (
+                <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Searching...
+                </div>
+            ) : (
+                <>
+                    {query.trim().length >= 2 && searchResults.length === 0 && !isFetching && (
+                        <CommandEmpty>No products found.</CommandEmpty>
+                    )}
+                    {searchResults.length > 0 && (
+                        <CommandGroup>
+                            {searchResults.map((product: ProductSearchResult, idx: number) => (
+                                <CommandItem
+                                    key={`${product.id}-${idx}`}
+                                    value={`${product.id}-${idx}`}
+                                    onSelect={() => handleSelect(product)}
+                                    className="flex flex-col items-start px-4 py-2.5 min-h-[44px] cursor-pointer"
+                                >
+                                    <div className="font-medium text-slate-800">{product.name}</div>
+                                    <div className="text-xs text-slate-500 flex justify-between w-full mt-0.5 gap-3">
+                                        <span className="truncate">{product.manufacturer}</span>
+                                        <span className="shrink-0">Pack: {product.packSize || 1} {product.packType || ''}</span>
+                                    </div>
+                                </CommandItem>
+                            ))}
+                        </CommandGroup>
+                    )}
+                </>
+            )}
+        </CommandList>
+    );
+
+    // Single inline search box when defaultOpen (e.g. inside AddToShortbook modal) — avoids duplicate trigger + popover inputs
+    if (defaultOpen) {
+        return (
+            <div className="relative">
+                <Command shouldFilter={false} value={activeValue} onValueChange={setActiveValue}
+                    className={cn("overflow-visible rounded-md border border-input bg-background", className)}>
+                    <CommandInput
+                        autoFocus
+                        placeholder={placeholder}
+                        value={query}
+                        onValueChange={setQuery}
+                        className="h-10"
+                    />
+                    {showList && (
+                        <div className="absolute left-0 right-0 top-full z-[120] mt-1 rounded-md border bg-popover shadow-lg">
+                            {resultsMarkup}
+                        </div>
+                    )}
+                </Command>
+            </div>
+        );
+    }
+
     return (
         <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
@@ -44,7 +104,7 @@ export function ProductSearchDropdown({ onSelect, context = 'purchase', placehol
                     {placeholder}
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[calc(100vw-2rem)] sm:w-[400px] p-0" align="start">
+            <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-[280px] p-0" align="start">
                 <Command 
                     shouldFilter={false} 
                     value={activeValue} 
@@ -55,38 +115,7 @@ export function ProductSearchDropdown({ onSelect, context = 'purchase', placehol
                         value={query} 
                         onValueChange={setQuery} 
                     />
-                    <CommandList>
-                        {isFetching && searchResults.length === 0 ? (
-                            <div className="flex items-center justify-center p-4 text-sm text-muted-foreground">
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                Searching...
-                            </div>
-                        ) : (
-                            <>
-                                {query.trim().length >= 2 && searchResults.length === 0 && !isFetching && (
-                                    <CommandEmpty>No products found.</CommandEmpty>
-                                )}
-                                {searchResults.length > 0 && (
-                                    <CommandGroup>
-                                        {searchResults.map((product: ProductSearchResult, idx: number) => (
-                                            <CommandItem
-                                                key={`${product.id}-${idx}`}
-                                                value={`${product.id}-${idx}`}
-                                                onSelect={() => handleSelect(product)}
-                                                className="flex flex-col items-start px-4 py-3 min-h-[48px] cursor-pointer"
-                                            >
-                                                <div className="font-medium text-slate-800">{product.name}</div>
-                                                <div className="text-xs text-slate-500 flex justify-between w-full mt-1">
-                                                    <span>{product.manufacturer}</span>
-                                                    <span>Pack: {product.packSize || 1} {product.packType || ''}</span>
-                                                </div>
-                                            </CommandItem>
-                                        ))}
-                                    </CommandGroup>
-                                )}
-                            </>
-                        )}
-                    </CommandList>
+                    {resultsMarkup}
                 </Command>
             </PopoverContent>
         </Popover>
