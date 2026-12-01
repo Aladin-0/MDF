@@ -34,8 +34,34 @@ def ensure_customer_ledger(customer: Customer) -> Ledger:
     ledger = Ledger.objects.filter(linked_customer=customer, group__name='Sundry Debtors').first()
     if ledger:
         return ledger
+
+    group = debtors_group(customer.outlet)
+    base_name = f'{customer.name} ({customer.phone})' if customer.phone else customer.name
+
+    # Reuse an unlinked Sundry Debtors ledger with the same name if one exists (e.g., from Marg import)
+    unlinked = Ledger.objects.filter(
+        outlet=customer.outlet,
+        name__iexact=base_name,
+        linked_customer__isnull=True,
+        group=group,
+    ).first()
+    if unlinked:
+        unlinked.linked_customer = customer
+        if customer.phone and not unlinked.phone:
+            unlinked.phone = customer.phone
+        if customer.gstin and not unlinked.gstin:
+            unlinked.gstin = customer.gstin
+        if customer.address and not unlinked.address:
+            unlinked.address = customer.address
+        unlinked.save(update_fields=['linked_customer', 'phone', 'gstin', 'address'])
+        return unlinked
+
+    name = base_name
+    if Ledger.objects.filter(outlet=customer.outlet, name=name).exists():
+        name = f'{base_name} [{str(customer.id)[:6]}]'
+
     return Ledger.objects.create(
-        outlet=customer.outlet, name=f'{customer.name} ({customer.phone})', group=debtors_group(customer.outlet),
+        outlet=customer.outlet, name=name, group=group,
         linked_customer=customer, phone=customer.phone, gstin=customer.gstin or '', address=customer.address or '', is_system=True,
     )
 

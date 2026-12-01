@@ -69,11 +69,12 @@ class LedgerListView(APIView):
             qs = qs.filter(group__name='Bank Accounts')
         group_name = request.query_params.get('group', '').strip()
         if group_name:
+            from django.db.models import Q
             if ',' in group_name:
                 groups = [g.strip() for g in group_name.split(',') if g.strip()]
-                qs = qs.filter(group__name__in=groups)
+                qs = qs.filter(Q(group__name__in=groups) | Q(group__parent__name__in=groups))
             else:
-                qs = qs.filter(group__name__iexact=group_name)
+                qs = qs.filter(Q(group__name__iexact=group_name) | Q(group__parent__name__iexact=group_name))
         filter_group = request.query_params.get('filterGroup', '').lower()
         if filter_group == 'cashbank':
             qs = qs.filter(group__name__in=['Cash in Hand', 'Bank Accounts'])
@@ -87,7 +88,33 @@ class LedgerListView(APIView):
                 qs = qs.filter(group__name__in=['Cash in Hand', 'Bank Accounts'])
         search = request.query_params.get('search', '').strip()
         if search:
-            from django.db.models import Q
+            from django.db.models import Exists, OuterRef, Q
+            if group_name.lower() == 'sundry debtors':
+                from .models import Customer
+                from .family_accounts import ensure_customer_ledger
+                has_debtor_ledger = Ledger.objects.filter(
+                    linked_customer=OuterRef('pk'),
+                    group__name='Sundry Debtors',
+                )
+                unledgered = (
+                    Customer.objects.filter(
+                        outlet_id=outlet_id,
+                        is_active=True,
+                        account_holder__isnull=True,
+                    )
+                    .filter(
+                        Q(name__icontains=search)
+                        | Q(phone__icontains=search)
+                        | Q(members__name__icontains=search)
+                        | Q(members__phone__icontains=search)
+                    )
+                    .annotate(has_ledger=Exists(has_debtor_ledger))
+                    .filter(has_ledger=False)
+                    .distinct()[:50]
+                )
+                for cust in unledgered:
+                    ensure_customer_ledger(cust)
+
             # A family is found by anyone on it: searching a member's name or mobile finds the account they bill under.
             qs = qs.filter(Q(name__icontains=search) | Q(phone__icontains=search)
                            | Q(linked_customer__members__name__icontains=search)

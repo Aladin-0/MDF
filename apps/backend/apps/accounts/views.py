@@ -1033,6 +1033,21 @@ class CustomerListView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
+        if phone and not account_holder_id:
+            existing = Customer.objects.filter(
+                outlet=outlet, phone=phone, account_holder__isnull=True
+            ).first()
+            if existing:
+                return Response(
+                    {
+                        'detail': (
+                            f'A customer with mobile number {phone} already exists ("{existing.name}"). '
+                            'Search for them in Customer Search.'
+                        )
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         # dob arrives as text: parse it up front (a bad value is a 400, not a crash after the record was already saved)
         if dob:
             from django.utils.dateparse import parse_date
