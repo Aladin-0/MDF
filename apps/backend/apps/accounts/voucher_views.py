@@ -76,16 +76,13 @@ class LedgerListView(APIView):
             else:
                 qs = qs.filter(Q(group__name__iexact=group_name) | Q(group__parent__name__iexact=group_name))
         filter_group = request.query_params.get('filterGroup', '').lower()
-        if filter_group == 'cashbank':
-            qs = qs.filter(group__name__in=['Cash in Hand', 'Bank Accounts'])
-        else:
-            voucher_type = request.query_params.get('voucherType', '').lower()
-            if voucher_type == 'receipt':
-                qs = qs.filter(group__nature__in=['asset', 'income'])
-            elif voucher_type == 'payment':
-                qs = qs.filter(group__nature__in=['liability', 'expense'])
-            elif voucher_type == 'contra':
-                qs = qs.filter(group__name__in=['Cash in Hand', 'Bank Accounts'])
+        voucher_type = request.query_params.get('voucherType', '').lower()
+        if filter_group == 'cashbank' or voucher_type == 'contra':
+            from django.db.models import Q
+            qs = qs.filter(
+                Q(group__name__in=['Cash in Hand', 'Bank Accounts'])
+                | Q(group__parent__name__in=['Cash in Hand', 'Bank Accounts'])
+            )
         search = request.query_params.get('search', '').strip()
         if search:
             from django.db.models import Exists, OuterRef, Q
