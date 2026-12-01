@@ -113,3 +113,72 @@ export function quickAddLine({ product, batch, qtyStrips, qtyLoose, discountPct,
 
     return { ok: true, item };
 }
+
+/** Loose units currently held in open bill draft(s) for each batchId. */
+export function reservedBatchUnitsMap(
+    drafts: Record<string, { id?: string; cart?: CartItem[] }> | undefined,
+    exclude?: { draftId?: string | null; batchId?: string },
+): Record<string, number> {
+    const reserved: Record<string, number> = {};
+    if (!drafts) return reserved;
+    for (const [draftKey, draft] of Object.entries(drafts)) {
+        const did = draft?.id ?? draftKey;
+        for (const line of draft?.cart || []) {
+            if (exclude?.batchId && line.batchId === exclude.batchId && (!exclude.draftId || did === exclude.draftId)) {
+                continue;
+            }
+            const packSize = line.packSize || 1;
+            const units =
+                ((line.qtyStrips || 0) + (line.freeQtyStrips || 0)) * packSize +
+                (line.qtyLoose || 0) +
+                (line.freeQtyLoose || 0);
+            if (units > 0) {
+                reserved[line.batchId] = (reserved[line.batchId] || 0) + units;
+            }
+        }
+    }
+    return reserved;
+}
+
+/** Remaining shelf stock for a batch after subtracting cart-locked units. */
+export function batchRemainingStock(
+    batch: Pick<Batch, 'qtyStrips' | 'qtyLoose' | 'packSize'>,
+    reservedUnits = 0,
+) {
+    const packSize = batch.packSize || 1;
+    const remainingUnits = Math.max(0, batchStockUnits(batch) - Math.max(0, reservedUnits));
+    return {
+        remainingUnits,
+        qtyStrips: Math.floor(remainingUnits / packSize),
+        qtyLoose: remainingUnits % packSize,
+        fractionalStrips: remainingUnits / packSize,
+        reservedUnits: Math.max(0, reservedUnits),
+    };
+}
+
+/** Return a copy of `product` with each batch and `totalStock` reduced by `reservedByBatch`. */
+export function applyCartLockToProduct(
+    product: ProductSearchResult,
+    reservedByBatch: Record<string, number>,
+): ProductSearchResult {
+    const batches = product.batches || [];
+    if (batches.length === 0) return product;
+    const now = new Date();
+    let totalStock = 0;
+    const updatedBatches = batches.map((b) => {
+        const reserved = reservedByBatch[b.id] || 0;
+        const rem = batchRemainingStock(b, reserved);
+        const isExpired = b.expiryDate ? new Date(b.expiryDate) < now : false;
+        if (!isExpired) totalStock += rem.fractionalStrips;
+        return {
+            ...b,
+            qtyStrips: rem.qtyStrips,
+            qtyLoose: rem.qtyLoose,
+        };
+    });
+    return {
+        ...product,
+        batches: updatedBatches,
+        totalStock,
+    };
+}

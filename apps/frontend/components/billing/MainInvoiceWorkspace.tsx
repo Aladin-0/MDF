@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useBillingStore } from '@/store/billingStore';
 import { useShallow } from 'zustand/react/shallow';
 import { Search, Package, AlertTriangle, X, Loader2, FileText, Repeat, ArrowLeftRight } from 'lucide-react';
@@ -15,7 +15,7 @@ import { getExpiryStatus } from '@/utils/expiry';
 import { calculateLineMargin, calculateTotalMargin, lineNetAmount } from '@/lib/billingMarginUtils';
 import { canViewBillingMargins } from '@/lib/access';
 import { allowsLoose, wholePackWord } from '@/lib/packRules';
-import { quickAddLine, quickAddPreview } from '@/lib/cartLine';
+import { applyCartLockToProduct, quickAddLine, quickAddPreview, reservedBatchUnitsMap } from '@/lib/cartLine';
 import { useMedicineSearch } from '@/hooks/useMedicineSearch';
 import { Batch, ProductSearchResult, BillTotals } from '@/types';
 import { format } from 'date-fns';
@@ -66,9 +66,14 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
         setTimeout(() => setErrorMsg(''), 8000);
     };
     const {
-        results: visibleResults, isFetching, searchError, retrySearch, substituteFor, substituteReason,
+        results: rawVisibleResults, isFetching, searchError, retrySearch, substituteFor, substituteReason,
         openSubstitutes, closeSubstitutes: closeSubstituteView, scanBarcode,
     } = useMedicineSearch({ query: searchQuery, onBarcodeHit: (p) => handleSelectProduct(p), onError: showSearchError });
+    const reservedByBatch = useMemo(() => reservedBatchUnitsMap(drafts), [drafts]);
+    const visibleResults = useMemo(
+        () => rawVisibleResults.map((p) => applyCartLockToProduct(p, reservedByBatch)),
+        [rawVisibleResults, reservedByBatch],
+    );
 
     const searchContainerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
@@ -220,26 +225,30 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
         }
     };
 
-    const handleSelectProduct = (product: ProductSearchResult) => {
+    const handleSelectProduct = (rawProduct: ProductSearchResult) => {
         // Force blur active element to instantly retract virtual keyboard on tablets
         if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
             document.activeElement.blur();
         }
 
+        const product = applyCartLockToProduct(rawProduct, reservedByBatch);
         const availableBatches = product.batches || [];
         
-        // Filter out expired batches and batches with no stock
-        console.log("validBatches calculation started, availableBatches:", availableBatches);
+        // Filter out expired batches and batches with no remaining stock
         const validBatches = availableBatches.filter(b => {
             const isExpired = b.expiryDate ? new Date(b.expiryDate) < new Date() : false;
             const hasStock = b.qtyStrips > 0 || b.qtyLoose > 0;
             return !isExpired && hasStock;
         });
 
-        console.log("validBatches evaluated to:", validBatches);
         if (validBatches.length === 0 && availableBatches.length > 0) {
-            setErrorMsg(`No valid stock (unexpired, qty > 0) available for ${product.name}`);
-            setNoStockProduct({ id: product.id, name: product.name });
+            const lockedInCart = availableBatches.some((b) => (reservedByBatch[b.id] || 0) > 0);
+            setErrorMsg(
+                lockedInCart
+                    ? `All available stock for ${product.name} is already locked in your open bill(s).`
+                    : `No valid stock (unexpired, qty > 0) available for ${product.name}`
+            );
+            if (!lockedInCart) setNoStockProduct({ id: product.id, name: product.name });
             setTimeout(() => { setErrorMsg(''); setNoStockProduct(null); }, 8000);
             return;
         } else if (availableBatches.length === 0) {
@@ -347,35 +356,42 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                         <div className="flex gap-3 overflow-x-auto pb-2">
                             {quickAddProduct.batches.map((batch, idx) => {
                                 const isExpired = batch.expiryDate ? new Date(batch.expiryDate) < new Date() : false;
+                                const isEmpty = batch.qtyStrips <= 0 && batch.qtyLoose <= 0;
+                                const isBlocked = isExpired || isEmpty;
+                                const lockedUnits = reservedByBatch[batch.id] || 0;
                                 return (
                                     <button 
                                         key={batch.id}
                                         type="button"
+                                        disabled={isBlocked}
                                         onPointerDown={(e) => {
-                                            if (e.pointerType === 'mouse' && !isExpired) {
+                                            if (e.pointerType === 'mouse' && !isBlocked) {
                                                 e.preventDefault();
                                             }
                                         }}
-                                        onClick={() => !isExpired && handleSelectBatch(batch)}
+                                        onClick={() => !isBlocked && handleSelectBatch(batch)}
                                         className={cn(
                                             "flex-shrink-0 flex flex-col p-3 rounded-md border text-left transition-all focus:ring-2 focus:ring-blue-500 focus:outline-none min-w-[140px] select-none",
-                                            isExpired ? "opacity-50 border-red-200 bg-red-50 cursor-not-allowed" : "border-slate-200 bg-slate-50 hover:border-blue-400 hover:bg-blue-50/50 active:bg-blue-100"
+                                            isBlocked ? "opacity-50 border-red-200 bg-red-50 cursor-not-allowed" : "border-slate-200 bg-slate-50 hover:border-blue-400 hover:bg-blue-50/50 active:bg-blue-100"
                                         )}
                                     >
                                         <span className="font-mono font-bold text-slate-800 text-sm mb-1">{batch.batchNo}</span>
                                         <div className="text-xs w-full mb-2">
                                             <span className={cn(isExpired ? "text-red-500 font-bold" : "text-slate-500")}>Exp: {batch.expiryDate && !isNaN(new Date(batch.expiryDate).getTime()) ? format(new Date(batch.expiryDate), 'MM/yy') : String(batch.expiryDate || '—')}</span>
                                         </div>
-                                        <div className="mt-auto pt-2 border-t border-slate-200/50 flex items-center">
+                                        <div className="mt-auto pt-2 border-t border-slate-200/50 flex items-center gap-1.5">
                                             <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded text-[10px] font-bold tracking-wider uppercase">
                                                 {(() => {
                                                     if (!allowsLoose(batch)) return `${batch.qtyStrips} ${batch.packUnit || 'Unit'}`;
                                                     if (batch.qtyStrips > 0 && batch.qtyLoose > 0) return `${batch.qtyStrips} Str + ${batch.qtyLoose} Ls`;
                                                     if (batch.qtyStrips > 0) return `${batch.qtyStrips} Strips`;
                                                     if (batch.qtyLoose > 0) return `${batch.qtyLoose} Loose`;
-                                                    return `0 Strips`;
+                                                    return `0 left`;
                                                 })()}
                                             </span>
+                                            {lockedUnits > 0 && (
+                                                <span className="text-[10px] font-semibold text-amber-700">locked</span>
+                                            )}
                                         </div>
                                     </button>
                                 );

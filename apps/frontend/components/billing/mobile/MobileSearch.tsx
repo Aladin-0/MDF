@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Loader2, ScanLine, X } from 'lucide-react';
 import { SheetShell } from './SheetShell';
 import { SearchResultRow } from './SearchResultRow';
@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { T } from './theme';
 import { poApi } from '@/lib/poApi';
 import { looksLikeBarcode } from '@/lib/searchSyntax';
+import { applyCartLockToProduct, reservedBatchUnitsMap } from '@/lib/cartLine';
 import type { ProductSearchResult } from '@/types';
 
 interface Notice {
@@ -52,26 +53,36 @@ export function MobileSearch({ open, onClose }: MobileSearchProps) {
     const inputRef = useRef<HTMLInputElement>(null);
     const fromBarcode = useRef(false);
 
-    const selectProduct = useCallback((product: ProductSearchResult) => {
+    const reservedByBatch = useMemo(() => reservedBatchUnitsMap(drafts), [drafts]);
+
+    const selectProduct = useCallback((rawProduct: ProductSearchResult) => {
         if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) document.activeElement.blur();   // put the keyboard away
+        const product = applyCartLockToProduct(rawProduct, reservedByBatch);
         if (sellableBatches(product).length === 0) {
+            const lockedInCart = (product.batches || []).some((b) => (reservedByBatch[b.id] || 0) > 0);
             setNotice({
-                text: (product.batches || []).length === 0 ? `No stock available for ${product.name}.` : `No valid stock (unexpired, quantity above 0) for ${product.name}.`,
-                product: { id: product.id, name: product.name },
+                text: lockedInCart
+                    ? `All available stock for ${product.name} is already locked in your open bill(s).`
+                    : ((product.batches || []).length === 0 ? `No stock available for ${product.name}.` : `No valid stock (unexpired, quantity above 0) for ${product.name}.`),
+                product: lockedInCart ? undefined : { id: product.id, name: product.name },
             });
             return;
         }
         setNotice(null);
         setAdding(product);
-    }, []);
+    }, [reservedByBatch]);
 
     const {
-        results, isFetching, substituteFor, substituteReason, openSubstitutes, closeSubstitutes, scanBarcode,
+        results: rawResults, isFetching, substituteFor, substituteReason, openSubstitutes, closeSubstitutes, scanBarcode,
     } = useMedicineSearch({
         query,
         onBarcodeHit: selectProduct,
         onError: (text) => setNotice({ text, searchByName: fromBarcode.current }),
     });
+    const results = useMemo(
+        () => rawResults.map((p) => applyCartLockToProduct(p, reservedByBatch)),
+        [rawResults, reservedByBatch],
+    );
 
     const runBarcode = async (code: string) => {
         fromBarcode.current = true;

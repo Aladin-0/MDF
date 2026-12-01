@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { CartItem, Batch, ProductSearchResult } from '@/types';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
@@ -14,7 +14,9 @@ import { Check, X, Trash2, Loader2, AlertTriangle } from 'lucide-react';
 import { calculateRowTotals } from '@/lib/cartUtils';
 import { floorsOf } from '@/lib/billingMarginUtils';
 import { useBillingStore } from '@/store/billingStore';
+import { useShallow } from 'zustand/react/shallow';
 import { allowsLoose } from '@/lib/packRules';
+import { batchRemainingStock, reservedBatchUnitsMap } from '@/lib/cartLine';
 
 interface InlineRowEditorProps {
     item: CartItem;
@@ -28,7 +30,17 @@ interface InlineRowEditorProps {
 
 export function InlineRowEditor({ item, saleType = 'RETAIL', onSave, onCancel, onRemove, showMargin = false }: InlineRowEditorProps) {
     const outletId = useOutletId();
-    const landingCostIncludeGst = useBillingStore((s) => s.landingCostIncludeGst);
+    const { landingCostIncludeGst, drafts, activeDraftId } = useBillingStore(
+        useShallow((s) => ({
+            landingCostIncludeGst: s.landingCostIncludeGst,
+            drafts: s.drafts,
+            activeDraftId: s.activeDraftId,
+        })),
+    );
+    const reservedByBatch = useMemo(
+        () => reservedBatchUnitsMap(drafts, { draftId: activeDraftId, batchId: item.batchId }),
+        [drafts, activeDraftId, item.batchId],
+    );
 
     const [qtyStrips, setQtyStrips] = useState(item.qtyStrips.toString());
     const [qtyLoose, setQtyLoose] = useState(item.qtyLoose.toString());
@@ -63,7 +75,7 @@ export function InlineRowEditor({ item, saleType = 'RETAIL', onSave, onCancel, o
     const productInfo: ProductSearchResult | undefined = searchResults?.find((p: ProductSearchResult) => p.id === item.productId);
     
     // We can fall back to a mock batch if the API hasn't returned yet, or if it returned an empty array, so the UI doesn't crash
-    const availableBatches: Batch[] = (productInfo?.batches?.length ? productInfo.batches : null) || [
+    const rawBatches: Batch[] = (productInfo?.batches?.length ? productInfo.batches : null) || [
         {
             id: item.batchId,
             outletId: '',
@@ -84,6 +96,14 @@ export function InlineRowEditor({ item, saleType = 'RETAIL', onSave, onCancel, o
             createdAt: new Date().toISOString()
         }
     ];
+    const availableBatches: Batch[] = useMemo(
+        () => rawBatches.map((b) => {
+            const rem = batchRemainingStock(b, reservedByBatch[b.id] || 0);
+            return { ...b, qtyStrips: rem.qtyStrips, qtyLoose: rem.qtyLoose };
+        }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [productInfo, reservedByBatch, item.batchId],
+    );
 
     const currentBatch = availableBatches.find(b => b.id === selectedBatchId) || availableBatches[0];
 
