@@ -42,6 +42,13 @@ export default function FullScreenBillingPage() {
         if (first) switchDraft(first); else createDraft();
     }, [hasHydrated, draftsLoaded, activeDraftId, drafts, createDraft, switchDraft]);
 
+    // Clear lastInvoice when leaving the billing page so returning never shows an old "Bill saved" screen
+    useEffect(() => {
+        return () => {
+            useBillingStore.getState().setLastInvoice(null);
+        };
+    }, []);
+
     // Ensure billing store finishes rehydration on mount
     useEffect(() => {
         if (!useBillingStore.getState()._hasHydrated) {

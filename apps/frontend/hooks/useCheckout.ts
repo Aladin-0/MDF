@@ -107,7 +107,7 @@ export function useCheckout() {
             });
 
             if (wasEditingId) {
-                router.push(`/dashboard/sales?highlight=${wasEditingId}`);
+                router.replace(`/dashboard/sales?highlight=${wasEditingId}`);
             }
         } catch (error: any) {
 
