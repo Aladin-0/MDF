@@ -831,6 +831,11 @@ class PurchaseListView(APIView):
                     today = datetime.now().date()
                     if status_filter == 'paid':
                         queryset = queryset.filter(outstanding__lte=0, status='POSTED')
+                    elif status_filter == 'cash':
+                        queryset = queryset.filter(
+                            Q(purchase_type__iexact='cash') | Q(payment_allocations__payment__payment_mode__iexact='cash'),
+                            status='POSTED',
+                        ).distinct()
                     elif status_filter == 'overdue':
                         queryset = queryset.filter(outstanding__gt=0, due_date__lt=today, status='POSTED')
                     elif status_filter == 'partial':

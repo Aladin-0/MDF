@@ -38,8 +38,8 @@ const PURCHASES_SORT_OPTIONS: SortOption[] = [
     { label: 'Distributor (A-Z)', value: 'distributor__name' },
 ];
 
-type StatusFilter = 'all' | 'modified' | 'draft' | 'paid' | 'partial' | 'unpaid' | 'overdue';
-type PeriodFilter = 'this_week' | 'this_month' | 'last_month' | 'all';
+type StatusFilter = 'all' | 'modified' | 'draft' | 'paid' | 'cash' | 'partial' | 'unpaid' | 'overdue';
+type PeriodFilter = 'today' | 'this_week' | 'this_month' | 'last_month' | 'all';
 
 const PAGE_SIZE = 10;
 
@@ -56,7 +56,9 @@ function getPeriodBounds(period: PeriodFilter): { start: string; end: string } |
     const today = new Date();
     let start: Date, end: Date = today;
 
-    if (period === 'this_week') {
+    if (period === 'today') {
+        start = new Date(today);
+    } else if (period === 'this_week') {
         start = new Date(today);
         start.setDate(today.getDate() - today.getDay());
     } else if (period === 'this_month') {
@@ -302,7 +304,7 @@ export function PurchasesList({
 
                 <div className="flex items-center gap-2 flex-wrap max-sm:w-full">
                     {/* Status pills with Modified status filter */}
-                    {(['all', 'modified', 'draft', 'paid', 'partial', 'unpaid', 'overdue'] as StatusFilter[]).map((s) => {
+                    {(['all', 'modified', 'draft', 'paid', 'cash', 'partial', 'unpaid', 'overdue'] as StatusFilter[]).map((s) => {
                         const isActive = statusFilter === s;
                         const isMod = s === 'modified';
                         return (
@@ -335,6 +337,7 @@ export function PurchasesList({
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
+                            <SelectItem value="today">Today</SelectItem>
                             <SelectItem value="this_week">This Week</SelectItem>
                             <SelectItem value="this_month">This Month</SelectItem>
                             <SelectItem value="last_month">Last Month</SelectItem>
