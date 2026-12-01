@@ -582,7 +582,8 @@ def create_return_challan(*, outlet, items: list, distributor_id=None, notes: st
         if bid not in locked:
             raise RemovalError('NOT_FOUND', 'A batch was not found in this outlet', bid)
 
-    from apps.inventory.stock_ledger import open_if_missing, post_stock_ledger_entry
+    from apps.inventory.ledger_health import open_if_missing
+    from apps.inventory.services import post_stock_ledger_entry
     today = date.today()
     note = (notes or '').strip()
     removed = []
