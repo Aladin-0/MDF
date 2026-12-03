@@ -77,6 +77,8 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
 
     const searchContainerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
+    const searchListRef = useRef<HTMLDivElement>(null);
+    const shouldScrollSelectedRef = useRef(false);
     const qtyInputRef = useRef<HTMLInputElement>(null);
     const tableContainerRef = useRef<HTMLDivElement>(null);
 
@@ -90,6 +92,14 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
     useEffect(() => {
         setSelectedIndex(0);
     }, [visibleResults]);
+
+    // Keep keyboard-highlighted search result visible inside the scrollable dropdown
+    useEffect(() => {
+        if (!shouldScrollSelectedRef.current || selectedIndex < 0) return;
+        shouldScrollSelectedRef.current = false;
+        const el = searchListRef.current?.querySelector(`[data-result-index="${selectedIndex}"]`) as HTMLElement | null;
+        el?.scrollIntoView?.({ block: 'nearest' });
+    }, [selectedIndex]);
 
     // Smart Dropdown Placement: Flip upward if close to viewport bottom on tablet
     useEffect(() => {
@@ -191,10 +201,12 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
         if (e.key === 'ArrowDown') {
             e.preventDefault();
             navigatedRef.current = true;
+            shouldScrollSelectedRef.current = true;
             setSelectedIndex(prev => Math.min(prev + 1, visibleResults.length - 1));
         } else if (e.key === 'ArrowUp') {
             e.preventDefault();
             navigatedRef.current = true;
+            shouldScrollSelectedRef.current = true;
             setSelectedIndex(prev => Math.max(prev - 1, -1));
         } else if (!substituteFor && !e.ctrlKey && !e.metaKey && e.code === 'KeyA' && (e.altKey || navigatedRef.current)) {
             // "Press A on a highlighted medicine": plain A only after the highlight was moved with the arrows (before that it is just a letter you type); Alt+A always
@@ -640,6 +652,7 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                     {/* Floating Search Dropdown (Desktop) / Scrollable Results List (Mobile Overlay) */}
                     {isSearchFocused && searchQuery.length >= 2 && !quickAddProduct && (
                         <div 
+                            ref={searchListRef}
                             className={cn(
                                 "w-full bg-white divide-y divide-slate-100",
                                 "lg:absolute lg:left-0 lg:w-full lg:bg-white lg:border lg:border-slate-300 lg:rounded-md lg:shadow-2xl lg:max-h-[min(45vh,340px)] lg:overflow-y-auto lg:overscroll-contain lg:touch-pan-y lg:scrollbar-thin lg:scrollbar-thumb-slate-300 lg:scrollbar-track-transparent lg:z-50",
@@ -691,6 +704,7 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                                         return (
                                             <div 
                                                 key={product.id} 
+                                                data-result-index={idx}
                                                 className={cn(
                                                     "p-2.5 px-3 min-h-[48px] cursor-pointer border-l-4 transition-colors select-none",
                                                     isSelected ? "bg-blue-50 border-blue-500" : "bg-white border-transparent hover:bg-slate-50 active:bg-blue-50"

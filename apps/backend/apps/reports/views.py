@@ -1303,7 +1303,7 @@ class ScheduleReportView(APIView):
             qty_strips__gt=0
         ).select_related(
             'invoice__customer', 'invoice__doctor', 'invoice__billed_by', 'batch__product'
-        ).prefetch_related('schedule_h_register').order_by('-invoice__invoice_date')
+        ).prefetch_related('schedule_h_register', 'invoice__prescription_images').order_by('-invoice__invoice_date')
 
         if schedule_type:
             sale_qs = sale_qs.filter(batch__product__schedule_type=schedule_type)
@@ -1401,6 +1401,10 @@ class ScheduleReportView(APIView):
                 'rxDoctorName':     rx_doctor_name,
                 'rxDoctorRegNo':    rx_doctor_reg_no,
                 'rxPrescriptionNo': rx_prescription_no,
+                'rxPrescriptionImageUrl': next(
+                    (request.build_absolute_uri(p.file.url) for p in inv.prescription_images.all() if p.is_active and p.file),
+                    None,
+                ),
             })
 
         # ── Purchases ────────────────────────────────────────────────────────

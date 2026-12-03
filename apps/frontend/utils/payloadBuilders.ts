@@ -89,6 +89,8 @@ export function buildSalePayload(draft: any, scheduleHData: any, totals: any, ac
         doctorName: doctor?.name,
         hospitalName: draft.hospitalName,
         prescriptionNo: draft.prescriptionNo,
+        prescriptionImageUrl: draft.prescriptionImageUrl || undefined,
+        removePrescriptionImage: draft.removePrescriptionImage || undefined,
         billedBy: activeStaff?.id,
         saleType: draft.saleType || 'RETAIL',
         billingBasis: draft.billingBasis || 'MRP',

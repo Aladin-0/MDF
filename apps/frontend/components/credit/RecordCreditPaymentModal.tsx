@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { IndianRupee, Loader2, Banknote, Smartphone, CreditCard, FileCheck, MessageCircle } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,8 @@ import { format } from 'date-fns';
 interface RecordCreditPaymentModalProps {
     isOpen: boolean;
     accountId: string | null;
+    /** the account itself, when the caller already has it (the outlet-wide list stops at 500 accounts) */
+    account?: any;
     onClose: () => void;
 }
 
@@ -28,13 +30,13 @@ const PAYMENT_MODES = [
     { key: 'cheque', label: 'Cheque', icon: FileCheck },
 ] as const;
 
-export default function RecordCreditPaymentModal({ isOpen, accountId, onClose }: RecordCreditPaymentModalProps) {
+export default function RecordCreditPaymentModal({ isOpen, accountId, account: given, onClose }: RecordCreditPaymentModalProps) {
     const { data: accounts } = useCreditAccounts();
     const mutation = useRecordCreditPayment();
     const outlet = useAuthStore((s) => s.outlet);
 
     const safeAccounts = Array.isArray(accounts) ? accounts : (accounts as any)?.data ?? [];
-    const account = safeAccounts.find((a: any) => a.id === accountId);
+    const account = given ?? safeAccounts.find((a: any) => a.id === accountId);
     const customer = account?.customer;
     const outstanding = account?.totalOutstanding ?? 0;
 
@@ -56,6 +58,12 @@ export default function RecordCreditPaymentModal({ isOpen, accountId, onClose }:
         setSendWhatsApp(!!customer?.phone);
         setError('');
     };
+
+    // The dialog is opened by its parent, so nothing else resets it: an amount typed for the last customer stayed.
+    useEffect(() => {
+        if (isOpen && account) handleOpen();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen, account?.id]);
 
     const handleSubmit = async () => {
         if (numAmount <= 0) { setError('Amount must be > 0'); return; }
@@ -87,7 +95,7 @@ export default function RecordCreditPaymentModal({ isOpen, accountId, onClose }:
 
             onClose();
         } catch (err: any) {
-            setError(err?.error?.message || 'Failed to record payment');
+            setError(err?.error?.message || err?.detail || 'Failed to record payment');
         }
     };
 

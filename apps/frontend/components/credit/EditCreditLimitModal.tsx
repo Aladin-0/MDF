@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ShieldCheck, Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -35,13 +35,27 @@ export default function EditCreditLimitModal({ isOpen, accountId, onClose }: Edi
         setError('');
     };
 
+    // The dialog is opened by its parent, so `onOpenChange` never reports the opening: fill the form here.
+    useEffect(() => {
+        if (isOpen && account) handleOpen();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen, account?.id]);
+
     const handleSubmit = async () => {
+        if (newLimit.trim() === '') {
+            setError('Enter the new limit');
+            return;
+        }
         if (numLimit < outstanding) {
             setError(`Cannot set limit below current outstanding ${formatCurrency(outstanding)}`);
             return;
         }
-        await mutation.mutateAsync({ accountId: accountId!, newLimit: numLimit });
-        onClose();
+        try {
+            await mutation.mutateAsync({ customerId: account.customerId ?? account.customer.id, newLimit: numLimit });
+            onClose();
+        } catch (err: any) {
+            setError(err?.error?.message || err?.detail || 'Failed to update the limit');
+        }
     };
 
     if (!account) return null;

@@ -21,7 +21,7 @@ interface SaleRecord {
   paymentMode?: string; grandTotal?: number; discountAmount?: number; cgst?: number; sgst?: number; billedBy?: string;
   customerAddress?: string; bloodGroup?: string;
   composition?: string; packSize?: string; saleMode?: string; expiryDate?: string; mrp?: number; saleRate?: number; discountPct?: number; gstRate?: number; qtyStrips?: number; qtyLoose?: number;
-  rxPatientName?: string; rxPatientAge?: number; rxPatientAddress?: string; rxDoctorName?: string; rxDoctorRegNo?: string; rxPrescriptionNo?: string;
+  rxPatientName?: string; rxPatientAge?: number; rxPatientAddress?: string; rxDoctorName?: string; rxDoctorRegNo?: string; rxPrescriptionNo?: string; rxPrescriptionImageUrl?: string | null;
   customerState?: string; customerDob?: string; allergies?: string[]; chronicConditions?: string[];
   doctorPhone?: string; doctorRegNo?: string; doctorDegree?: string; doctorSpecialty?: string; doctorHospital?: string; doctorAddress?: string;
 }
@@ -504,6 +504,19 @@ export function ScheduleReportTab() {
                             <span className="text-slate-500">Prescription No.</span>
                             <span className="font-mono text-slate-800">{selectedSale.rxPrescriptionNo || '—'}</span>
                           </div>
+                          {selectedSale.rxPrescriptionImageUrl && (
+                            <div className="flex justify-between items-center pt-1">
+                              <span className="text-slate-500">Prescription Photo</span>
+                              <a
+                                href={selectedSale.rxPrescriptionImageUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs font-semibold text-emerald-700 hover:underline"
+                              >
+                                View Rx Photo
+                              </a>
+                            </div>
+                          )}
                           
                           {/* Doctor Detailed Info */}
                           <div className="flex flex-col mt-3 pt-3 border-t border-slate-200/60">

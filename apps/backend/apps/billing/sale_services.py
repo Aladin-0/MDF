@@ -252,6 +252,14 @@ def atomic_sale_save(
 
         logger.info(f"Created SaleInvoice {invoice_no}")
 
+        from apps.billing.prescription_service import apply_prescription_image
+        apply_prescription_image(
+            outlet,
+            request_data,
+            sale_invoice=sale_invoice,
+            uploaded_by=billed_by,
+        )
+
         # ── Deadlock prevention: pre-lock all explicit batches in sorted UUID order ──
         # Concurrent transactions that acquire row locks in different orders can
         # deadlock (circular wait). By sorting batch IDs before locking we

@@ -313,7 +313,7 @@ export function BillingHeaderStrip({ customerRef, doctorRef, medicineSearchRef }
                                                 const reader = new FileReader();
                                                 reader.onload = (e) => {
                                                     const dataUrl = e.target?.result as string;
-                                                    updateDraftHeader(activeDraftId, { prescriptionImageUrl: dataUrl });
+                                                    updateDraftHeader(activeDraftId, { prescriptionImageUrl: dataUrl, removePrescriptionImage: false });
                                                 };
                                                 reader.readAsDataURL(file);
                                             }
@@ -333,7 +333,7 @@ export function BillingHeaderStrip({ customerRef, doctorRef, medicineSearchRef }
                                     </Button>
                                     {activeDraft.prescriptionImageUrl && (
                                         <button
-                                            onClick={() => updateDraftHeader(activeDraftId, { prescriptionImageUrl: null })}
+                                            onClick={() => updateDraftHeader(activeDraftId, { prescriptionImageUrl: null, removePrescriptionImage: true })}
                                             className="absolute -top-2 -right-2 bg-red-100 text-red-600 rounded-full p-0.5 hover:bg-red-200"
                                         >
                                             <X className="w-3 h-3" />

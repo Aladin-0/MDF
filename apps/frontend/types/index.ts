@@ -575,6 +575,7 @@ export interface DraftBill {
     prescriptionNo: string | null;
     scheduleHData: ScheduleHData | null;
     prescriptionImageUrl: string | null;
+    removePrescriptionImage?: boolean;
     cart: CartItem[];
     payment: PaymentSplit;
     extraDiscountPct: number;        // bill discount typed as a percent (read the effective one through lib/billDiscount)

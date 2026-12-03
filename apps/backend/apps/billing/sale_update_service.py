@@ -968,6 +968,16 @@ def atomic_sale_update(sale_id: str, payload: Dict[str, Any], outlet_id: str, up
             sale_invoice.billed_by = billed_by
         sale_invoice.sale_type = payload.get('saleType', sale_invoice.sale_type)
         sale_invoice.billing_basis = normalize_billing_basis(payload.get('billingBasis'), sale_invoice.billing_basis)
+        if 'prescriptionNo' in payload:
+            sale_invoice.prescription_no = payload.get('prescriptionNo')
+
+        from apps.billing.prescription_service import apply_prescription_image
+        apply_prescription_image(
+            outlet,
+            payload,
+            sale_invoice=sale_invoice,
+            uploaded_by=billed_by,
+        )
 
         # Step 8: Strict Boundary Validation & Payload Aggregation
         server_taxable = Decimal('0')

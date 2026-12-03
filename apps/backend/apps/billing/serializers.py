@@ -88,20 +88,40 @@ class DraftInvoiceSerializer(serializers.ModelSerializer):
     discount_amount = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, default=0)
     extra_discount_pct = serializers.DecimalField(max_digits=5, decimal_places=2, required=False, default=0)
     round_off = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, default=0)
+    prescriptionImageUrl = serializers.CharField(required=False, allow_null=True, allow_blank=True, write_only=True)
+    removePrescriptionImage = serializers.BooleanField(required=False, default=False, write_only=True)
 
     class Meta:
         model = DraftInvoice
         fields = '__all__'
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        from apps.billing.prescription_service import serialize_prescription_images
+        request = self.context.get('request') if hasattr(self, 'context') else None
+        active_url, _ = serialize_prescription_images(draft_invoice=instance, request=request)
+        data['prescriptionImageUrl'] = active_url
+        return data
+
     def create(self, validated_data):
         items_data = validated_data.pop('items', [])
+        rx_data_url = validated_data.pop('prescriptionImageUrl', None)
+        remove_rx = validated_data.pop('removePrescriptionImage', False)
         draft = DraftInvoice.objects.create(**validated_data)
         for item_data in items_data:
             DraftInvoiceItem.objects.create(draft_invoice=draft, **item_data)
+        from apps.billing.prescription_service import apply_prescription_image
+        apply_prescription_image(
+            draft.outlet,
+            {'prescriptionImageUrl': rx_data_url, 'removePrescriptionImage': remove_rx},
+            draft_invoice=draft,
+        )
         return draft
 
     def update(self, instance, validated_data):
         items_data = validated_data.pop('items', None)
+        rx_data_url = validated_data.pop('prescriptionImageUrl', None)
+        remove_rx = validated_data.pop('removePrescriptionImage', False)
         
         # Update header
         for attr, value in validated_data.items():
@@ -113,6 +133,13 @@ class DraftInvoiceSerializer(serializers.ModelSerializer):
             instance.items.all().delete()
             for item_data in items_data:
                 DraftInvoiceItem.objects.create(draft_invoice=instance, **item_data)
+
+        from apps.billing.prescription_service import apply_prescription_image
+        apply_prescription_image(
+            instance.outlet,
+            {'prescriptionImageUrl': rx_data_url, 'removePrescriptionImage': remove_rx},
+            draft_invoice=instance,
+        )
                 
         return instance
 

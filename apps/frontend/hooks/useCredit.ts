@@ -55,23 +55,30 @@ export function useCustomerCreditAccount(customerId: string | undefined) {
 
 export function useRecordCreditPayment() {
     const queryClient = useQueryClient();
+    const outletId = useOutletId();
     return useMutation({
         mutationFn: ({ accountId, payload }: { accountId: string; payload: RecordCreditPaymentPayload }) =>
-            creditApi.recordPayment({ ...payload, creditAccountId: accountId }),
+            creditApi.recordPayment({ ...payload, creditAccountId: accountId, outletId }),
         onSuccess: () => {
+            // the payment moves the credit account and the customer's ledger, which billing and Customers show
             queryClient.invalidateQueries({ queryKey: ['credit'] });
             queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+            queryClient.invalidateQueries({ queryKey: ['customers'] });
+            queryClient.invalidateQueries({ queryKey: ['ledger'] });
+            queryClient.invalidateQueries({ queryKey: ['ledgers'] });
         },
     });
 }
 
 export function useUpdateCreditLimit() {
     const queryClient = useQueryClient();
+    const outletId = useOutletId();
     return useMutation({
-        mutationFn: ({ accountId, newLimit }: { accountId: string; newLimit: number }) =>
-            creditApi.updateCreditLimit(accountId, newLimit),
+        mutationFn: ({ customerId, newLimit }: { customerId: string; newLimit: number }) =>
+            creditApi.updateCreditLimit(customerId, newLimit, outletId ?? undefined),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['credit'] });
+            queryClient.invalidateQueries({ queryKey: ['customers'] });
         },
     });
 }

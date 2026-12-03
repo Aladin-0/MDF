@@ -127,6 +127,12 @@ export function EditSaleHydrator() {
                 if (fullInvoice.hospitalName) {
                     store.setHospitalName(fullInvoice.hospitalName);
                 }
+                if (fullInvoice.prescriptionImageUrl) {
+                    store.updateDraftHeader(targetDraftId, {
+                        prescriptionImageUrl: fullInvoice.prescriptionImageUrl,
+                        removePrescriptionImage: false,
+                    });
+                }
 
                 if (fullInvoice.scheduleHData) {
                      store.setScheduleHData({

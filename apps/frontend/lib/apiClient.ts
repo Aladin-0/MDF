@@ -700,10 +700,13 @@ const realCreditApi = {
             method: 'POST',
             headers: getHeaders(),
             body: JSON.stringify({
-                credit_account_id: payload.creditAccountId,
+                creditAccountId: payload.creditAccountId,
+                outletId: payload.outletId,
                 amount: payload.amount,
                 mode: payload.mode,
-                payment_date: payload.paymentDate,
+                reference: payload.reference,
+                notes: payload.notes,
+                paymentDate: payload.paymentDate,
             }),
         });
         await assertOk(response);

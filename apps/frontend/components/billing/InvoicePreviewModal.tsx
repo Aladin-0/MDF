@@ -2,7 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Printer, Download, FileText, Edit, History, Undo2 } from 'lucide-react';
+import { Printer, Download, FileText, Edit, History, Undo2, FileImage } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { SaleInvoice } from '@/types';
@@ -15,6 +15,7 @@ import { InvoicePrintSheet } from '@/components/print/InvoicePrintSheet';
 import { PaperSelect, useInvoicePaper } from '@/components/print/PaperSelect';
 import { cn } from '@/lib/utils';
 import { useOutletSettings } from '@/hooks/useOutletSettings';
+import { PrescriptionPreviewDialog } from './PrescriptionPreviewDialog';
 
 interface InvoicePreviewModalProps {
     isOpen: boolean;
@@ -43,6 +44,7 @@ export function InvoicePreviewModal({ isOpen, onClose, invoice, onNewBill, onEdi
     const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
     const [scale, setScale] = useState(1);
     const [contentHeight, setContentHeight] = useState(0);
+    const [rxPreviewOpen, setRxPreviewOpen] = useState(false);
 
     const isThermal = !!printerType?.startsWith('thermal');
 
@@ -119,6 +121,11 @@ export function InvoicePreviewModal({ isOpen, onClose, invoice, onNewBill, onEdi
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 mr-6">
+                        {(invoice as any).prescriptionImageUrl && (
+                            <Button variant="outline" size="sm" onClick={() => setRxPreviewOpen(true)} className="text-emerald-700 border-emerald-200 hover:bg-emerald-50">
+                                <FileImage className="w-4 h-4 mr-2" /> View Rx
+                            </Button>
+                        )}
                         {onViewHistory && (
                             <Button variant="outline" size="sm" onClick={() => onViewHistory(invoice)}>
                                 <History className="w-4 h-4 mr-2" /> History
@@ -200,6 +207,12 @@ export function InvoicePreviewModal({ isOpen, onClose, invoice, onNewBill, onEdi
                     {bill}
                 </InvoicePrintSheet>
             )}
+            <PrescriptionPreviewDialog
+                open={rxPreviewOpen}
+                onClose={() => setRxPreviewOpen(false)}
+                activeUrl={(invoice as any).prescriptionImageUrl}
+                title={`Prescription · ${documentNumber || ''}`}
+            />
         </Dialog>
     );
 }

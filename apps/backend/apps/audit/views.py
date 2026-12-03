@@ -60,6 +60,11 @@ class UnifiedRevisionDetailView(APIView):
             meta_data['id'] = str(instance.id)
             meta_data['createdAt'] = instance.created_at
             meta_data['createdBy'] = instance.created_by.name if hasattr(instance, 'created_by') and instance.created_by else 'System'
+            if record_type == 'sale':
+                from apps.billing.prescription_service import serialize_prescription_images
+                active_rx, rx_history = serialize_prescription_images(sale_invoice=instance, request=request)
+                meta_data['prescriptionImageUrl'] = active_rx
+                meta_data['prescriptionImages'] = rx_history
 
             serializer = DocumentRevisionV2LegacyAdapterSerializer(revisions_v2, many=True)
             return Response({

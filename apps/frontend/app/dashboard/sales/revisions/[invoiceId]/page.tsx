@@ -8,9 +8,10 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/authStore';
-import { ArrowLeft, Clock, User, AlertCircle, FileText, IndianRupee, ArrowRight } from 'lucide-react';
+import { ArrowLeft, Clock, User, AlertCircle, FileText, IndianRupee, ArrowRight, FileImage, Download, Eye } from 'lucide-react';
 import { format } from 'date-fns';
 import { InvoicePreviewModal } from '@/components/billing/InvoicePreviewModal';
+import { PrescriptionPreviewDialog, PrescriptionImageVersion, downloadPrescriptionFile } from '@/components/billing/PrescriptionPreviewDialog';
 
 function adaptSnapshot(raw: any) {
     if (!raw) return null;
@@ -54,6 +55,7 @@ export default function RevisionDetailPage({ params }: { params: { invoiceId: st
 
     // NEW: State for the invoice preview modal
     const [previewSnapshot, setPreviewSnapshot] = useState<any>(null);
+    const [rxModalIndex, setRxModalIndex] = useState<number | null>(null);
 
     useEffect(() => {
         if (!outlet) return;
@@ -98,6 +100,105 @@ export default function RevisionDetailPage({ params }: { params: { invoiceId: st
                     </Badge>
                 )}
             </div>
+
+            {/* Prescription Photos: placed right under the invoice header for immediate visibility */}
+            {(invoice.prescriptionImages?.length ?? 0) > 0 && (
+                <Card className="bg-white rounded-xl shadow-sm border border-gray-100">
+                    <CardHeader className="px-4 sm:px-6 pt-4 pb-3 border-b border-gray-100">
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
+                                    <FileImage className="h-4 w-4" />
+                                </div>
+                                <div>
+                                    <CardTitle className="text-sm font-semibold text-gray-900">
+                                        Prescription Photos ({invoice.prescriptionImages.length})
+                                    </CardTitle>
+                                    <CardDescription className="text-xs text-gray-500">
+                                        Latest and previous prescription uploads preserved across invoice modifications
+                                    </CardDescription>
+                                </div>
+                            </div>
+                        </div>
+                    </CardHeader>
+                    <CardContent className="p-4 sm:p-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {(invoice.prescriptionImages as PrescriptionImageVersion[]).map((rx, idx) => {
+                                const isPdf = Boolean(rx.mimeType?.includes('pdf') || rx.url?.toLowerCase().endsWith('.pdf'));
+                                return (
+                                    <div
+                                        key={rx.id}
+                                        className={`flex items-center gap-3.5 p-3 rounded-xl border transition-colors ${
+                                            rx.isActive
+                                                ? 'border-emerald-200 bg-emerald-50/30'
+                                                : 'border-gray-200 bg-gray-50/50 hover:bg-gray-50'
+                                        }`}
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() => rx.url && setRxModalIndex(idx)}
+                                            className="w-16 h-16 rounded-lg border border-gray-200 bg-white overflow-hidden shrink-0 flex items-center justify-center hover:ring-2 hover:ring-primary/40 transition-all cursor-pointer"
+                                            title="Click to preview"
+                                        >
+                                            {rx.url && !isPdf ? (
+                                                /* eslint-disable-next-line @next/next/no-img-element */
+                                                <img src={rx.url} alt={`Rx ${idx + 1}`} className="w-full h-full object-cover" />
+                                            ) : (
+                                                <FileText className="w-6 h-6 text-gray-400" />
+                                            )}
+                                        </button>
+
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center gap-2">
+                                                <Badge
+                                                    variant="outline"
+                                                    className={
+                                                        rx.isActive
+                                                            ? 'bg-emerald-100 text-emerald-800 border-emerald-200 text-[11px] font-semibold'
+                                                            : 'bg-white text-gray-600 border-gray-200 text-[11px]'
+                                                    }
+                                                >
+                                                    {rx.isActive ? 'Latest' : `Previous #${invoice.prescriptionImages.length - idx}`}
+                                                </Badge>
+                                            </div>
+                                            <p className="text-xs font-medium text-gray-700 mt-1.5 truncate">
+                                                {rx.createdAt ? format(new Date(rx.createdAt), 'dd MMM yyyy, hh:mm a') : ''}
+                                            </p>
+                                            {rx.uploadedByName && (
+                                                <p className="text-[11px] text-gray-500 truncate mt-0.5">
+                                                    Uploaded by {rx.uploadedByName}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        {rx.url && (
+                                            <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-8 px-2.5 text-xs bg-white"
+                                                    onClick={() => setRxModalIndex(idx)}
+                                                >
+                                                    <Eye className="h-3.5 w-3.5 mr-1" /> View
+                                                </Button>
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-8 px-2.5 text-xs bg-white"
+                                                    title="Download Rx"
+                                                    onClick={() => downloadPrescriptionFile(rx.url!, `${invoice.invoiceNo}_rx_${idx + 1}`)}
+                                                >
+                                                    <Download className="h-3.5 w-3.5" />
+                                                </Button>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
 
             <div className="relative border-l-2 border-gray-200 ml-3 sm:ml-4 pl-6 sm:pl-8 py-4 space-y-8 sm:space-y-12">
                 {revisions.length === 0 ? (
@@ -228,6 +329,13 @@ export default function RevisionDetailPage({ params }: { params: { invoiceId: st
                 isOpen={!!previewSnapshot}
                 onClose={() => setPreviewSnapshot(null)}
                 invoice={adaptSnapshot(previewSnapshot)}
+            />
+            <PrescriptionPreviewDialog
+                open={rxModalIndex !== null}
+                onClose={() => setRxModalIndex(null)}
+                history={invoice.prescriptionImages || []}
+                initialIndex={rxModalIndex ?? 0}
+                title={`Prescription History · ${invoice.invoiceNo}`}
             />
         </div>
     );

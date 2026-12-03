@@ -908,6 +908,7 @@ export default function CustomerDetailPage() {
                 <RecordCreditPaymentModal
                     isOpen={paymentOpen}
                     accountId={creditAccount.id}
+                    account={creditAccount}
                     onClose={() => setPaymentOpen(false)}
                 />
             )}

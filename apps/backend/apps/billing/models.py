@@ -1029,3 +1029,38 @@ class QuotationItem(models.Model):
 
     class Meta:
         db_table = 'billing_quotationitem'
+
+
+class PrescriptionImage(models.Model):
+    """Stored prescription image/PDF attached to a SaleInvoice or DraftInvoice, preserving revision history."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    outlet = models.ForeignKey('core.Outlet', on_delete=models.CASCADE, related_name='prescription_images')
+    sale_invoice = models.ForeignKey(
+        SaleInvoice, on_delete=models.CASCADE, related_name='prescription_images', null=True, blank=True
+    )
+    draft_invoice = models.ForeignKey(
+        DraftInvoice, on_delete=models.SET_NULL, related_name='prescription_images', null=True, blank=True
+    )
+    file = models.FileField(upload_to='prescriptions/%Y/%m/')
+    mime_type = models.CharField(max_length=100, blank=True, default='')
+    is_active = models.BooleanField(default=True, db_index=True)
+    uploaded_by = models.ForeignKey(
+        'accounts.Staff', on_delete=models.SET_NULL, null=True, blank=True, related_name='uploaded_prescriptions'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = OutletFilteredManager()
+
+    class Meta:
+        db_table = 'billing_prescriptionimage'
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['sale_invoice', 'is_active']),
+            models.Index(fields=['draft_invoice', 'is_active']),
+        ]
+
+    def __str__(self):
+        target = self.sale_invoice.invoice_no if self.sale_invoice_id else f"Draft {self.draft_invoice_id}"
+        return f"RxImage({target}, active={self.is_active})"
+

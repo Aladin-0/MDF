@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from apps.core.permissions import IsAuthenticated, IsManagerOrAbove, CanEditSalesInvoice, IsBillingStaffOrAbove, IsAdminStaff, assert_outlet_access
 from rest_framework import status
 from rest_framework.filters import OrderingFilter
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from rest_framework.exceptions import ValidationError
 from django.core.exceptions import ValidationError as DjangoValidationError
 
@@ -28,12 +28,13 @@ from apps.billing.services import (
     UnitIntegrityError,
 )
 from apps.billing.utils.pricing import validate_sale_price, cost_floor_per_pack, cost_floors
+from apps.billing.prescription_service import apply_prescription_image, serialize_prescription_images
 from apps.billing.utils.item_amounts import MAX_ROUND_OFF, resolve_item_amounts, line_amounts_before_bill_discount, bill_discount_rupees, split_tax, header_rates
 from apps.core.gst_state import decide_supply
 from apps.billing.utils.hsn import line_hsn
 from apps.inventory.models import Batch, MasterProduct
 from apps.accounts.models import Staff, Customer, Ledger
-from apps.accounts.journal_service import post_sale_invoice, _get_ledger
+from apps.accounts.journal_service import post_sale_invoice, _get_ledger, _get_ledger_safe
 from apps.core.models import Outlet, TaxSlab
 from apps.billing.payment_services import (
     create_receipt_payment, create_expense_entry, create_sales_return,
@@ -189,6 +190,9 @@ def build_sale_response_payload(sale_invoice, message=None, revision_id=None):
             schedule_h_record = si.schedule_h_register
             break
 
+    from apps.billing.prescription_service import serialize_prescription_images
+    rx_image_url, rx_images_history = serialize_prescription_images(sale_invoice=sale_invoice)
+
     response_data = {
         'id': str(sale_invoice.id),
         'outletId': str(sale_invoice.outlet.id),
@@ -223,6 +227,8 @@ def build_sale_response_payload(sale_invoice, message=None, revision_id=None):
         'patientName': schedule_h_record.patient_name if schedule_h_record else None,
         'patientAddress': schedule_h_record.patient_address if schedule_h_record else None,
         'prescriptionNo': schedule_h_record.prescription_no if schedule_h_record else sale_invoice.prescription_no,
+        'prescriptionImageUrl': rx_image_url,
+        'prescriptionImages': rx_images_history,
         'hospitalName': sale_invoice.hospital_name,
         'items': [
             {
@@ -891,6 +897,14 @@ class SaleCreateView(APIView):
                     trans_mode=int(request.data.get('transMode') or 1),
                     vehicle_type=request.data.get('vehicleType', 'R'),
                     eway_bill_status='PENDING' if (request.data.get('transporterId') or request.data.get('vehicleNo')) else None,
+                )
+
+                from apps.billing.prescription_service import apply_prescription_image
+                apply_prescription_image(
+                    outlet,
+                    request.data,
+                    sale_invoice=sale_invoice,
+                    uploaded_by=billed_by,
                 )
 
                 # Persist InvoicePayment child records
@@ -1782,7 +1796,7 @@ class SaleListView(APIView):
         end_idx = start_idx + page_size
         # Load each row's customer, family member, doctor and biller in the same query: they are read for every row
         # below and used to cost up to 4 extra queries per invoice (800 on a 200-row page).
-        paginated_invoices = invoices.select_related('customer', 'patient', 'doctor', 'billed_by')[start_idx:end_idx]
+        paginated_invoices = invoices.select_related('customer', 'patient', 'doctor', 'billed_by').prefetch_related('payments', 'prescription_images')[start_idx:end_idx]
 
         # ── Bulk fetch modified status for paginated sales ───────────────────
         sale_ids = [inv.id for inv in paginated_invoices]
@@ -1812,6 +1826,11 @@ class SaleListView(APIView):
                 'doctorName': invoice.doctor.name if invoice.doctor else None,
                 'hospitalName': invoice.hospital_name,
                 'prescriptionNo': invoice.prescription_no,
+                'prescriptionImageUrl': next(
+                    (request.build_absolute_uri(p.file.url) for p in invoice.prescription_images.all() if p.is_active and p.file),
+                    None,
+                ),
+                'hasPrescriptionImage': any(p.is_active for p in invoice.prescription_images.all()),
                 'subtotal': float(invoice.subtotal),
                 'discountAmount': float(invoice.discount_amount),
                 'taxableAmount': float(invoice.taxable_amount),
@@ -2223,7 +2242,7 @@ class CustomerCreditPaymentView(APIView):
     Response: CreditAccount (201 Created) or error (400/404/500)
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsBillingStaffOrAbove]     # cashiers collect payments; a view-only login may not
 
     def post(self, request, *args, **kwargs):
         """
@@ -2255,39 +2274,41 @@ class CustomerCreditPaymentView(APIView):
         }
         """
 
+        # Screens loaded before this fix send `credit_account_id` / `payment_date` and name no outlet.
+        payload = request.data
+        credit_account_id = payload.get('creditAccountId') or payload.get('credit_account_id')
+        outlet_id = request.query_params.get('outletId') or payload.get('outletId')
+        credit_account = None
         try:
-            payload = request.data
-            credit_account_id = payload.get('creditAccountId')
-            outlet_id = request.query_params.get('outletId') or payload.get('outletId')
+            accounts = CreditAccount.objects.select_related('customer', 'outlet').filter(id=uuid.UUID(str(credit_account_id)))
+            if outlet_id:
+                accounts = accounts.filter(outlet_id=uuid.UUID(str(outlet_id)))
+            credit_account = accounts.first()
+        except ValueError:
+            pass
+        if credit_account is None:
+            logger.warning(f"Credit account {credit_account_id} not found for outlet {outlet_id}")
+            return Response(
+                {'error': {'code': 'ACCOUNT_NOT_FOUND', 'message': 'Credit account not found'}},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        # also when no outlet was named: the account's own outlet must be one the user may use (403)
+        assert_outlet_access(request.user, credit_account.outlet_id)
+        outlet = credit_account.outlet
+
+        try:
             created_by_id = request.user.id  # From JWT token
-            amount = Decimal(str(payload.get('amount', 0)))
+            try:
+                amount = Decimal(str(payload.get('amount', 0))).quantize(Decimal('0.01'))
+            except InvalidOperation:
+                amount = Decimal('0')
             payment_mode = payload.get('mode') or payload.get('paymentMode')
             reference_no = payload.get('reference')
             notes = payload.get('notes')
-            payment_date = payload.get('paymentDate')
-
-            # Validate outlet
-            try:
-                outlet = Outlet.objects.get(id=outlet_id)
-            except Outlet.DoesNotExist:
-                logger.warning(f"Outlet {outlet_id} not found")
-                return Response(
-                    {'error': {'code': 'OUTLET_NOT_FOUND', 'message': f'Outlet {outlet_id} not found'}},
-                    status=status.HTTP_404_NOT_FOUND
-                )
-
-            # Validate credit account
-            try:
-                credit_account = CreditAccount.objects.get(id=credit_account_id, outlet=outlet)
-            except CreditAccount.DoesNotExist:
-                logger.warning(f"Credit account {credit_account_id} not found for outlet {outlet_id}")
-                return Response(
-                    {'error': {'code': 'ACCOUNT_NOT_FOUND', 'message': 'Credit account not found'}},
-                    status=status.HTTP_404_NOT_FOUND
-                )
+            payment_date = payload.get('paymentDate') or payload.get('payment_date')
 
             # Validate amount
-            if amount <= 0:
+            if not amount.is_finite() or amount <= 0:
                 return Response(
                     {'error': {'code': 'INVALID_AMOUNT', 'message': 'Amount must be greater than 0'}},
                     status=status.HTTP_400_BAD_REQUEST
@@ -2308,8 +2329,9 @@ class CustomerCreditPaymentView(APIView):
                 from apps.accounts.services import VoucherService
                 from apps.accounts.models import Ledger
                 
-                # Resolve customer ledger
-                customer_ledger = Ledger.objects.filter(
+                # Resolve customer ledger: the Sundry Debtors one billing shows, else any ledger of theirs
+                from apps.accounts.family_accounts import account_ledger
+                customer_ledger = account_ledger(credit_account.customer) or Ledger.objects.filter(
                     linked_customer=credit_account.customer, 
                     outlet=outlet
                 ).first()
@@ -2321,14 +2343,17 @@ class CustomerCreditPaymentView(APIView):
 
                 # Resolve payment mode ledger
                 mode = (payment_mode or 'cash').lower()
-                if mode in ('upi', 'upi_transfer', 'phonepe', 'gpay', 'paytm', 'neft', 'imps'):
-                    collection_ledger = _get_ledger(outlet, 'UPI Collections')
-                elif mode in ('card', 'pos', 'swipe', 'credit_card', 'debit_card'):
-                    collection_ledger = _get_ledger(outlet, 'Card/POS Settlement')
-                else:
-                    collection_ledger = _get_ledger(outlet, 'Cash')
-
-                if not collection_ledger:
+                try:
+                    if mode in ('upi', 'upi_transfer', 'phonepe', 'gpay', 'paytm', 'neft', 'imps'):
+                        collection_ledger, voucher_mode = _get_ledger(outlet, 'UPI Collections'), 'upi'
+                    elif mode in ('card', 'pos', 'swipe', 'credit_card', 'debit_card'):
+                        collection_ledger, voucher_mode = _get_ledger(outlet, 'Card/POS Settlement'), 'bank'
+                    elif mode in ('cheque', 'bank', 'bank_transfer'):
+                        # a cheque is not cash in the drawer (it used to be booked to Cash)
+                        collection_ledger, voucher_mode = _get_ledger_safe(outlet, 'Bank Account', fallback_name='Cash'), 'bank'
+                    else:
+                        collection_ledger, voucher_mode = _get_ledger(outlet, 'Cash'), 'cash'
+                except (Ledger.DoesNotExist, ValueError):
                     return Response(
                         {'error': {'code': 'LEDGER_NOT_FOUND', 'message': f'Collection ledger for {mode} not found'}},
                         status=status.HTTP_400_BAD_REQUEST
@@ -2339,7 +2364,7 @@ class CustomerCreditPaymentView(APIView):
                     'date': payment_date if payment_date else datetime.now().date().isoformat(),
                     'narration': notes or f"Credit payment received from {credit_account.customer.name}",
                     'total_amount': amount,
-                    'payment_mode': mode,
+                    'payment_mode': voucher_mode,
                     'lines': [
                         {
                             'ledger_id': str(collection_ledger.id),
@@ -2366,6 +2391,11 @@ class CustomerCreditPaymentView(APIView):
                 # Refresh credit account to get updated balances
                 credit_account.refresh_from_db()
                 
+            except DjangoValidationError as e:
+                return Response(
+                    {'error': {'code': 'VOUCHER_ERROR', 'message': ' '.join(e.messages)}},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
             except Exception as e:
                 logger.error(f"Failed to create voucher for credit payment: {e}")
                 return Response(
@@ -2397,7 +2427,7 @@ class CustomerCreditPaymentView(APIView):
                 'address': credit_account.customer.address,
             },
             'outletId': str(credit_account.outlet_id),
-            'creditLimit': float(credit_account.credit_limit),
+            'creditLimit': float(credit_account.customer.credit_limit),
             'totalOutstanding': float(credit_account.total_outstanding),
             'totalBorrowed': float(credit_account.total_borrowed),
             'totalRepaid': float(credit_account.total_repaid),
@@ -2596,7 +2626,7 @@ class CreditAccountListView(APIView):
                     'totalPurchases': float(account.customer.total_purchases),
                 },
                 'outletId': str(account.outlet_id),
-                'creditLimit': float(account.credit_limit),
+                'creditLimit': float(account.customer.credit_limit),
                 'totalOutstanding': float(account.total_outstanding),
                 'totalBorrowed': float(account.total_borrowed),
                 'totalRepaid': float(account.total_repaid),
@@ -2654,7 +2684,7 @@ class CreditAccountDetailView(APIView):
                 'totalPurchases': float(account.customer.total_purchases),
             },
             'outletId': str(account.outlet_id),
-            'creditLimit': float(account.credit_limit),
+            'creditLimit': float(account.customer.credit_limit),
             'totalOutstanding': float(account.total_outstanding),
             'totalBorrowed': float(account.total_borrowed),
             'totalRepaid': float(account.total_repaid),
@@ -2947,6 +2977,8 @@ class SaleDetailView(APIView):
             'doctorRegNo': schedule_h_record.doctor_reg_no if schedule_h_record else (invoice.doctor.registration_no if invoice.doctor else None),
             'hospitalName': invoice.hospital_name,
             'prescriptionNo': schedule_h_record.prescription_no if schedule_h_record else invoice.prescription_no,
+            'prescriptionImageUrl': (rx_info := serialize_prescription_images(sale_invoice=invoice, request=request))[0],
+            'prescriptionImages': rx_info[1],
             'scheduleHData': {
                 'doctorId': str(invoice.doctor.id) if invoice.doctor else None,
                 'doctorName': schedule_h_record.doctor_name,
@@ -3607,30 +3639,49 @@ class CustomerLedgerView(APIView):
 
 
 class UpdateCreditLimitView(APIView):
-    """PATCH /api/v1/credit/{id}/limit/"""
+    """
+    PATCH /api/v1/credit/{id}/limit/  {creditLimit, outletId?}
+
+    `id` is the customer's or their credit account's: the Credit screen sent the account's and was always told
+    "Customer not found".
+    """
     permission_classes = [IsManagerOrAbove]
 
     def patch(self, request, pk, *args, **kwargs):
-        outlet_id = request.data.get('outletId') or request.query_params.get('outletId') or (
-            request.user.outlet_id if hasattr(request.user, 'outlet_id') else None
-        )
-        try:
-            outlet = Outlet.objects.get(id=outlet_id)
-        except Outlet.DoesNotExist:
-            return Response({'detail': 'Outlet not found'}, status=status.HTTP_404_NOT_FOUND)
-
-        try:
-            customer = Customer.objects.get(id=pk, outlet=outlet)
-        except Customer.DoesNotExist:
+        outlet_id = request.data.get('outletId') or request.query_params.get('outletId')
+        customers = Customer.objects.select_related('outlet')
+        accounts = CreditAccount.objects.select_related('customer__outlet')
+        if outlet_id:
+            try:
+                outlet_id = uuid.UUID(str(outlet_id))
+            except ValueError:
+                return Response({'detail': 'Outlet not found'}, status=status.HTTP_404_NOT_FOUND)
+            customers, accounts = customers.filter(outlet_id=outlet_id), accounts.filter(outlet_id=outlet_id)
+        customer = customers.filter(pk=pk).first()
+        if customer is None:
+            account = accounts.filter(pk=pk).first()
+            customer = account.customer if account else None
+        if customer is None:
             return Response({'detail': 'Customer not found'}, status=status.HTTP_404_NOT_FOUND)
+        assert_outlet_access(request.user, customer.outlet_id)
+        outlet = customer.outlet
 
         credit_limit = request.data.get('creditLimit')
         if credit_limit is None:
             return Response({'error': 'creditLimit is required'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            new_limit = Decimal(str(credit_limit)).quantize(Decimal('0.01'))
+            valid = new_limit.is_finite() and Decimal('0') <= new_limit < Decimal('10000000000')
+        except InvalidOperation:
+            valid = False
+        if not valid:
+            return Response({'detail': 'Credit limit must be a number, 0 or more.'}, status=status.HTTP_400_BAD_REQUEST)
 
         old_limit = customer.credit_limit
-        customer.credit_limit = Decimal(str(credit_limit))
-        customer.save(update_fields=['credit_limit'])
+        # update(), not save(): save() refuses an imported wholesale customer without a drug licence, for any field
+        Customer.objects.filter(pk=customer.pk).update(credit_limit=new_limit)
+        CreditAccount.objects.filter(customer=customer).update(credit_limit=new_limit)
+        customer.credit_limit = new_limit
         if old_limit != customer.credit_limit:
             from apps.audit import recorder
             from apps.audit.vocabulary import money

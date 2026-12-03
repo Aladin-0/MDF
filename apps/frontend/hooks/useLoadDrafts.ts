@@ -85,7 +85,7 @@ export function useLoadDrafts() {
                             hospitalName: draft.hospital_name || null,
                             prescriptionNo: draft.prescription_no || null,
                             scheduleHData: draft.schedule_h_json || null,
-                            prescriptionImageUrl: null,
+                            prescriptionImageUrl: draft.prescriptionImageUrl || null,
                             cart: items,
                             payment: {
                                 method: draft.payment_mode || 'cash',

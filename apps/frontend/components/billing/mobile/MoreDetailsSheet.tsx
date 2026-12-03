@@ -83,7 +83,7 @@ export function MoreDetailsSheet({ open, onClose }: Props) {
         if (!file) return;
         setPhotoError(null);
         try {
-            set({ prescriptionImageUrl: await prescriptionDataUrl(file) });
+            set({ prescriptionImageUrl: await prescriptionDataUrl(file), removePrescriptionImage: false });
         } catch {
             setPhotoError('Could not read that photo. Please try again.');
         }
@@ -125,7 +125,7 @@ export function MoreDetailsSheet({ open, onClose }: Props) {
                                     <p className="flex items-center gap-1.5 text-sm font-bold text-emerald-800"><Check className="h-4 w-4" aria-hidden /> Rx photo added</p>
                                     <div className="grid grid-cols-2 gap-2">
                                         <Button variant="outline" className={cn(T.btn, 'h-12')} onClick={() => cameraRef.current?.click()}><Camera className="h-4 w-4" aria-hidden /> Retake</Button>
-                                        <Button variant="outline" className="h-12 rounded-xl border-2 border-red-600 bg-white font-bold text-red-700 hover:bg-red-50 hover:text-red-800 active:bg-red-50" onClick={() => set({ prescriptionImageUrl: null })}><Trash2 className="h-4 w-4" aria-hidden /> Remove photo</Button>
+                                        <Button variant="outline" className="h-12 rounded-xl border-2 border-red-600 bg-white font-bold text-red-700 hover:bg-red-50 hover:text-red-800 active:bg-red-50" onClick={() => set({ prescriptionImageUrl: null, removePrescriptionImage: true })}><Trash2 className="h-4 w-4" aria-hidden /> Remove photo</Button>
                                     </div>
                                 </div>
                             ) : (
