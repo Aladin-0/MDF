@@ -1689,14 +1689,12 @@ class SaleListView(APIView):
         from django.db.models import Sum as dSum, Count as dCount
         # Cancelled bills (the voided original of a cancel-and-reissue) stay in the list, flagged, so the invoice
         # number is never missing from the serial; they are NOT money and are left out of every total below.
-        agg = SaleInvoice.objects.filter(
-            outlet=outlet,
-            is_return=False,
-            is_cancelled=False,
-            **({'invoice_date__date__gte': start_dt} if start_date_str else {}),
-            **({'invoice_date__date__lte': end_dt}   if end_date_str   else {}),
-            **sale_type_filter
-        ).aggregate(
+        # Wrap in id__in so distinct() joins (e.g. split paymentMode) never double-count sums, and so all active
+        # filters (isModified, paymentMode, search, saleType, date range) are respected in analytics.
+        filtered_non_return_invoices = SaleInvoice.objects.filter(
+            id__in=invoices.filter(is_return=False, is_cancelled=False).values('id')
+        )
+        agg = filtered_non_return_invoices.aggregate(
             total_revenue=dSum('grand_total'),
             total_discount=dSum('discount_amount'),
             total_gst=dSum('cgst_amount') if hasattr(SaleInvoice, 'cgst_amount') else dSum('grand_total'),
@@ -1707,42 +1705,47 @@ class SaleListView(APIView):
             total_bills=dCount('id'),
         )
 
-        # Legacy return invoices — deduct from revenue so net = sales - returns
-        legacy_return_agg = SaleInvoice.objects.filter(
-            outlet=outlet,
-            is_return=True,
-            is_cancelled=False,
-            **({'invoice_date__date__gte': start_dt} if start_date_str else {}),
-            **({'invoice_date__date__lte': end_dt}   if end_date_str   else {}),
-            **sale_type_filter
-        ).aggregate(
-            total_return=dSum('grand_total'),
-            return_count=dCount('id'),
+        is_subfiltered = bool(
+            (is_modified_param in ('true', '1', 'modified'))
+            or search_q
+            or (payment_mode_param and payment_mode_param.strip().lower() not in ['all', ''])
         )
-        
-        from apps.billing.models import SalesReturn
-        new_return_agg = SalesReturn.objects.filter(
-            outlet=outlet,
-            **({'return_date__gte': start_dt} if start_date_str else {}),
-            **({'return_date__lte': end_dt}   if end_date_str   else {}),
-        ).aggregate(
-            total_return=dSum('total_amount'),
-            return_count=dCount('id'),
-        )
+        if is_subfiltered:
+            return_revenue = 0.0
+            return_count = 0
+        else:
+            # Legacy return invoices — deduct from revenue so net = sales - returns
+            legacy_return_agg = SaleInvoice.objects.filter(
+                outlet=outlet,
+                is_return=True,
+                is_cancelled=False,
+                **({'invoice_date__date__gte': start_dt} if start_date_str else {}),
+                **({'invoice_date__date__lte': end_dt}   if end_date_str   else {}),
+                **sale_type_filter
+            ).aggregate(
+                total_return=dSum('grand_total'),
+                return_count=dCount('id'),
+            )
+            
+            from apps.billing.models import SalesReturn
+            new_return_agg = SalesReturn.objects.filter(
+                outlet=outlet,
+                **({'return_date__gte': start_dt} if start_date_str else {}),
+                **({'return_date__lte': end_dt}   if end_date_str   else {}),
+            ).aggregate(
+                total_return=dSum('total_amount'),
+                return_count=dCount('id'),
+            )
 
-        return_revenue = float(legacy_return_agg.get('total_return') or 0) + float(new_return_agg.get('total_return') or 0)
-        return_count   = int(legacy_return_agg.get('return_count') or 0) + int(new_return_agg.get('return_count') or 0)
+            return_revenue = float(legacy_return_agg.get('total_return') or 0) + float(new_return_agg.get('total_return') or 0)
+            return_count   = int(legacy_return_agg.get('return_count') or 0) + int(new_return_agg.get('return_count') or 0)
 
         # Profit = sale amount - purchase cost for each item (exclude returns)
         from apps.billing.models import SaleItem as SaleItemModel
         from django.db.models import ExpressionWrapper, FloatField, F as dbF
         from django.db.models.functions import Coalesce, NullIf
         cost_agg = SaleItemModel.objects.filter(
-            invoice__outlet=outlet,
-            invoice__is_return=False,
-            invoice__is_cancelled=False,
-            **({'invoice__invoice_date__date__gte': start_dt} if start_date_str else {}),
-            **({'invoice__invoice_date__date__lte': end_dt}   if end_date_str   else {}),
+            invoice__in=filtered_non_return_invoices,
         ).aggregate(
             total_cost=Sum(
                 ExpressionWrapper(

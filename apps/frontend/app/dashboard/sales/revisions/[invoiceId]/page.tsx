@@ -268,6 +268,17 @@ export default function RevisionDetailPage({ params }: { params: { invoiceId: st
                                                     ₹{(parseFloat(rev.new_snapshot_json?.financial?.grand_total || '0') - parseFloat(rev.old_snapshot_json?.financial?.grand_total || '0')).toFixed(2)}
                                                 </span>
                                             </div>
+                                            {(() => {
+                                                const oldPm = (rev.old_snapshot_json?.header?.payment_mode || rev.old_snapshot_json?.financial?.payment_mode || rev.old_snapshot_json?.paymentMode || '').toUpperCase();
+                                                const newPm = (rev.new_snapshot_json?.header?.payment_mode || rev.new_snapshot_json?.financial?.payment_mode || rev.new_snapshot_json?.paymentMode || '').toUpperCase();
+                                                if (!oldPm || !newPm || oldPm === newPm) return null;
+                                                return (
+                                                    <div className="flex justify-between items-center text-sm pt-1">
+                                                        <span className="text-gray-600">Payment Mode</span>
+                                                        <span className="font-semibold text-blue-700">{oldPm} → {newPm}</span>
+                                                    </div>
+                                                );
+                                            })()}
 
                                             {/* NEW: Action buttons for previewing snapshots */}
                                             <div className="pt-3 mt-3 border-t border-gray-200 flex flex-wrap gap-3">

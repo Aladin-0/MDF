@@ -379,7 +379,11 @@ export default function SalesList() {
                     <span className="w-full sm:w-auto sm:ml-auto text-xs text-muted-foreground">
                         {isSearching
                             ? `Search results: ${totalBills} bills (all dates)`
-                            : `Based on ${totalBills} bills · ${activePreset === 'Custom' ? 'custom range' : activePreset.toLowerCase()}`
+                            : modifiedOnly
+                                ? `Based on ${totalBills} modified bills · all dates`
+                                : isSearching
+                                    ? `Based on ${totalBills} matching bills · all dates`
+                                    : `Based on ${totalBills} bills · ${activePreset === 'Custom' ? 'custom range' : activePreset.toLowerCase()}`
                         }
                     </span>
                 </div>
