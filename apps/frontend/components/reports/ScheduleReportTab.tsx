@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { AlertCircle, Loader2, TrendingUp, ShoppingCart, Search, Package, Building2, User, Calendar, IndianRupee, Hash, RefreshCw, FileText, Pill, CreditCard, Activity, Syringe, HeartPulse, Stethoscope } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useOutletId } from '@/hooks/useOutletId';
+import { ScheduleTypeBadge } from '@/components/shared/ScheduleTypeBadge';
 import { reportsApi } from '@/lib/apiClient';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -70,19 +71,6 @@ const QUICK_RANGES = [
   { label: 'Custom',       from: 'custom',     to: 'custom' },
 ];
 
-const BADGE_COLORS: Record<string, string> = {
-  H1: 'bg-red-100 text-red-700 border-red-200',
-  H: 'bg-orange-100 text-orange-700 border-orange-200',
-  X: 'bg-purple-100 text-purple-700 border-purple-200',
-  C: 'bg-blue-100 text-blue-700 border-blue-200',
-  G: 'bg-yellow-100 text-yellow-700 border-yellow-200',
-  Narcotic: 'bg-rose-100 text-rose-800 border-rose-200',
-  Ayurvedic: 'bg-green-100 text-green-700 border-green-200',
-  Surgical: 'bg-sky-100 text-sky-700 border-sky-200',
-  Cosmetic: 'bg-pink-100 text-pink-700 border-pink-200',
-  Veterinary: 'bg-teal-100 text-teal-700 border-teal-200',
-};
-
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -128,8 +116,10 @@ function fmtDate(s: string) {
 }
 
 function ScheduleBadge({ type }: { type: string }) {
-  const cls = BADGE_COLORS[type] ?? 'bg-slate-100 text-slate-600 border-slate-200';
-  return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold border ${cls}`}>{type || '—'}</span>;
+  if (!type) {
+    return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold border bg-slate-100 text-slate-600 border-slate-200">—</span>;
+  }
+  return <ScheduleTypeBadge type={type} size="sm" />;
 }
 
 function EmptyState({ icon: Icon, title }: { icon: React.ElementType; title: string }) {

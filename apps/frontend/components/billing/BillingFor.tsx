@@ -52,7 +52,7 @@ export function BillingFor({ ledger, patient, onSelect, onAdd }: Props) {
     const options: FamilyMember[] = sharedRecord ? listed : [self, ...listed.filter((m) => !m.isAccountHolder)];
     const selected: FamilyMember | null = patient && patient.id !== self.id ? patient : (sharedRecord ? null : self);
     const needsChoice = sharedRecord && !patient;
-    const relationOf = (m: FamilyMember) => (m.isAccountHolder ? 'Self' : m.relationship || '');
+    const relationOf = (m: FamilyMember) => (m.isAccountHolder ? 'Primary' : m.age != null ? `${m.age}y` : '');
 
     const choose = (m: FamilyMember) => { onSelect(m.isAccountHolder ? null : m); setOpen(false); };
 
@@ -74,7 +74,9 @@ export function BillingFor({ ledger, patient, onSelect, onAdd }: Props) {
                     {selected ? (
                         <>
                             <span className="font-semibold text-blue-900 text-sm truncate">{clean(selected.name)}</span>
-                            <span className="text-[10px] bg-white text-slate-800 px-1.5 py-0.5 rounded font-bold shrink-0">{relationOf(selected) || 'Self'}</span>
+                            {relationOf(selected) && (
+                                <span className="text-[10px] bg-white text-slate-800 px-1.5 py-0.5 rounded font-bold shrink-0">{relationOf(selected)}</span>
+                            )}
                         </>
                     ) : <span className="text-sm font-semibold text-amber-700">Select who this bill is for</span>}
                 </span>
@@ -92,7 +94,9 @@ export function BillingFor({ ledger, patient, onSelect, onAdd }: Props) {
                                         i === hi ? 'bg-blue-100 ring-1 ring-blue-300' : 'hover:bg-blue-50')}>
                                     <div className="flex items-center justify-between gap-2">
                                         <span className={cn('text-sm font-bold truncate', i === hi || active ? 'text-blue-900' : 'text-slate-700')}>{clean(m.name)}</span>
-                                        <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">{relationOf(m) || '—'}</span>
+                                        {relationOf(m) && (
+                                            <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded shrink-0">{relationOf(m)}</span>
+                                        )}
                                     </div>
                                     <div className="text-[10px] text-slate-400 truncate mt-0.5 font-medium">{m.phone || ledger.phone}{m.age != null ? ` • ${m.age} yrs` : ''}</div>
                                 </div>

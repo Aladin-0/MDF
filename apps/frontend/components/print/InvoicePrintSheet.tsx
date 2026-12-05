@@ -15,12 +15,11 @@ import type { InvoicePaper } from '@/types';
 const HALF_SHEET = 210 / 297;
 
 export const INVOICE_PAPERS: Record<InvoicePaper, { label: string; page: string; zoom: number }> = {
-    a4: { label: 'A4 sheet', page: 'A4 landscape', zoom: 1 },
-    // Half sheet fed wide edge first: to the printer it is an A4 page that ends after the top half, so the bill is drawn
-    // there, upright. Nothing is turned and no paper size has to be set up in the printer.
-    'half-wide': { label: 'Half sheet (A5), wide edge first', page: 'A4 portrait', zoom: HALF_SHEET },
-    // Half sheet fed narrow edge first: the printer's own A5, which it turns to fit.
-    'half-narrow': { label: 'Half sheet (A5), narrow edge first', page: 'A5 landscape', zoom: HALF_SHEET },
+    a4: { label: 'A4 (Landscape)', page: 'A4 landscape', zoom: 1 },
+    // A5 landscape paper (horizontal)
+    'half-wide': { label: 'A5 (Landscape)', page: 'A5 landscape', zoom: HALF_SHEET },
+    // A5 portrait paper (vertical half-cut A4 sheet)
+    'half-narrow': { label: 'A5 (Portrait)', page: 'A5 portrait', zoom: HALF_SHEET },
 };
 
 interface Props {
@@ -49,11 +48,10 @@ export function InvoicePrintSheet({ page, zoom = 1, children }: Props) {
                             -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
                         }
                         body > *:not(#invoice-print-sheet) { display: none !important; }
-                        #invoice-print-sheet { position: static !important; color: #000; }
+                        #invoice-print-sheet { position: static !important; left: auto !important; top: auto !important; color: #000; width: auto !important; height: auto !important; overflow: visible !important; }
                         #invoice-print-sheet, #invoice-print-sheet * { visibility: visible !important; }
-                        /* the whole stack of sheets, not each sheet: anything left wider than the paper makes the browser shrink
-                           the page a second time (a half sheet printed at half size) */
-                        #invoice-print-sheet .invoice-sheets { zoom: ${zoom.toFixed(5)}; }
+                        ${zoom !== 1 ? `#invoice-print-sheet .invoice-sheets { zoom: ${zoom.toFixed(5)}; }` : ''}
+                        #invoice-print-sheet .invoice-sheet { break-inside: avoid; page-break-inside: avoid; }
                     }
                 `,
             }} />

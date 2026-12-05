@@ -167,7 +167,11 @@ const GO_SHORTCUTS: ShortcutDef[] = [
     go('I L', 'Inventory', 'Stock Ledger', '/dashboard/stockledger', 'view_outlet'),
 
     // Purchases
-    go('P P', 'Purchases', 'Purchases', '/dashboard/purchases', 'view_purchases'),
+    go('P P', 'Purchases', 'Shortbook', '/dashboard/purchases', 'view_purchases'),
+    go('P O', 'Purchases', 'Purchase Orders', '/dashboard/purchases/orders', 'view_purchases'),
+    go('P I', 'Purchases', 'Purchase Invoices', '/dashboard/purchases/invoices', 'view_purchases'),
+    go('P G', 'Purchases', 'New Purchase', '/dashboard/purchases/new', 'create_purchases'),
+    go('P D', 'Purchases', 'Distributors', '/dashboard/purchases/distributors', 'view_purchases'),
     go('P R', 'Purchases', 'Purchase Returns', '/dashboard/accounts/purchase-returns', 'view_purchases'),
     go('P N', 'Purchases', 'New Purchase Return', '/dashboard/accounts/purchase-returns/new', 'view_purchases'),
 

@@ -241,8 +241,8 @@ const mapProductSearchItem = (item: any) => ({
         return {
             ...b,
             mrp,
-            ptr: rawPtr > 0 ? rawPtr : (mrp > 0 ? mrp * 0.80 : 0),
-            pts: rawPts > 0 ? rawPts : (rawPtr > 0 ? rawPtr * 0.90 : (mrp > 0 ? mrp * 0.72 : 0)),
+            ptr: rawPtr,
+            pts: rawPts,
         };
     }),
 });
@@ -536,6 +536,8 @@ const realSalesApi = {
         if (params?.startDate) url += `&startDate=${params.startDate}`;
         if (params?.endDate) url += `&endDate=${params.endDate}`;
         if (params?.search) url += `&search=${encodeURIComponent(params.search)}`;
+        if (params?.customerId) url += `&customerId=${encodeURIComponent(params.customerId)}`;
+        if (params?.includeItems) url += `&includeItems=true`;
         if (params?.doctorId) url += `&doctorId=${encodeURIComponent(params.doctorId)}`;
         if (params?.hospitalName) url += `&hospitalName=${encodeURIComponent(params.hospitalName)}`;
         if (params?.saleType && params.saleType !== 'ALL') url += `&saleType=${params.saleType}`;
@@ -579,6 +581,14 @@ const realSalesApi = {
         const response = await fetch(url, { headers: getHeaders() });
         await assertOk(response);
         return response.json();
+    },
+    getLastRates: async (outletId: string, customerId: string, productIds: string[]): Promise<Record<string, { rate: number; discountPct: number; invoiceNo: string; invoiceDate?: string | null }>> => {
+        if (!outletId || !customerId || productIds.length === 0) return {};
+        const url = `${API_URL}/sales/last-rates/?outletId=${encodeURIComponent(outletId)}&customerId=${encodeURIComponent(customerId)}&productIds=${encodeURIComponent(productIds.join(','))}`;
+        const response = await fetch(url, { headers: getHeaders() });
+        if (!response.ok) return {};
+        const data = await response.json();
+        return data.data || {};
     },
     getItems: async (invoiceId: string): Promise<any> => {
         const response = await fetch(`${API_URL}/sales/${invoiceId}/items/`, { headers: getHeaders() });
@@ -1985,10 +1995,10 @@ const realVoucherApi = {
         const data = await response.json();
         return data.data || [];
     },
-    searchSaleInvoices: async (outletId: string, q: string, customerId?: string) => {
+    searchSaleInvoices: async (outletId: string, q: string, customerId?: string, signal?: AbortSignal) => {
         let url = `${API_URL}/sales/invoices/search/?outletId=${encodeURIComponent(outletId)}&q=${encodeURIComponent(q)}`;
         if (customerId) url += `&customerId=${encodeURIComponent(customerId)}`;
-        const response = await fetch(url, { headers: getHeaders() });
+        const response = await fetch(url, { headers: getHeaders(), signal });
         await assertOk(response);
         const data = await response.json();
         return data.data || [];

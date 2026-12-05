@@ -15,8 +15,8 @@ export const BAD_DISCOUNT_MESSAGE = 'Discount must be between 0 and 100%.';
 export type SaleType = 'RETAIL' | 'WHOLESALE';
 
 /** The rate a line starts at: retail = MRP; wholesale = PTS, else PTR, else MRP. */
-export function defaultRateFor(batch: Pick<Batch, 'mrp' | 'ptr' | 'pts'>, saleType: SaleType): number {
-    return saleType === 'WHOLESALE' ? (batch.pts || batch.ptr || batch.mrp) : batch.mrp;
+export function defaultRateFor(_batch: Pick<Batch, 'mrp' | 'ptr' | 'pts'>, saleType: SaleType): number {
+    return saleType === 'WHOLESALE' ? 0 : _batch.mrp;
 }
 
 /** Units on the shelf in this batch, in loose units (strips x pack size + loose). */

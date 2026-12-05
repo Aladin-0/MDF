@@ -36,8 +36,6 @@ describe('Purchase Item Grid UX Specifications', () => {
                 'mrp',
                 'rate',
                 'gst',
-                'ptr',
-                'pts',
                 'disc',
                 'amount',
                 'expand',

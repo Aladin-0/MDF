@@ -190,8 +190,13 @@ def atomic_purchase_save(payload: Dict[str, Any], outlet_id: str, created_by_id:
 
         # ─── Step 4: Create PurchaseInvoice ────────────────────────────────────────────
         # Parse invoice date - strip any timezone suffix (Z or +05:30); app runs in IST natively.
-        invoice_date_str = payload['invoiceDate'].rstrip('Z').split('+')[0]
-        invoice_date = datetime.fromisoformat(invoice_date_str)
+        invoice_date_str = str(payload.get('invoiceDate') or '').strip().rstrip('Z').split('+')[0]
+        if not invoice_date_str:
+            raise PurchaseServiceError("Invoice date is required (YYYY-MM-DD)")
+        try:
+            invoice_date = datetime.fromisoformat(invoice_date_str)
+        except ValueError:
+            raise PurchaseServiceError(f"Invalid invoice date format '{invoice_date_str}'. Expected YYYY-MM-DD.")
         current_year = datetime.now().year
         if 20 <= invoice_date.year < 100:
             invoice_date = invoice_date.replace(year=2000 + invoice_date.year)
@@ -202,8 +207,12 @@ def atomic_purchase_save(payload: Dict[str, Any], outlet_id: str, created_by_id:
 
         # Compute due_date if not provided and purchase_type is credit
         due_date = None
-        if payload.get('dueDate'):
-            due_date = datetime.fromisoformat(payload['dueDate'].rstrip('Z').split('+')[0]).date()
+        raw_due = str(payload.get('dueDate') or '').strip().rstrip('Z').split('+')[0]
+        if raw_due:
+            try:
+                due_date = datetime.fromisoformat(raw_due).date()
+            except ValueError:
+                raise PurchaseServiceError(f"Invalid due date format '{raw_due}'. Expected YYYY-MM-DD.")
         elif purchase_type == 'credit':
             due_date = invoice_date.date() + timedelta(days=distributor.credit_days)
 
@@ -987,8 +996,13 @@ def atomic_purchase_update(purchase_id: str, payload: Dict[str, Any], outlet_id:
                 old_je.delete()
 
         # ─── Step 5: Update PurchaseInvoice ───────────────────────────────────────
-        invoice_date_str = payload['invoiceDate'].rstrip('Z').split('+')[0]
-        invoice_date = datetime.fromisoformat(invoice_date_str)
+        invoice_date_str = str(payload.get('invoiceDate') or '').strip().rstrip('Z').split('+')[0]
+        if not invoice_date_str:
+            raise PurchaseServiceError("Invoice date is required (YYYY-MM-DD)")
+        try:
+            invoice_date = datetime.fromisoformat(invoice_date_str)
+        except ValueError:
+            raise PurchaseServiceError(f"Invalid invoice date format '{invoice_date_str}'. Expected YYYY-MM-DD.")
         current_year = datetime.now().year
         if 20 <= invoice_date.year < 100:
             invoice_date = invoice_date.replace(year=2000 + invoice_date.year)
@@ -997,8 +1011,12 @@ def atomic_purchase_update(purchase_id: str, payload: Dict[str, Any], outlet_id:
         purchase_type = payload.get('purchaseType', 'credit')
 
         due_date = None
-        if payload.get('dueDate'):
-            due_date = datetime.fromisoformat(payload['dueDate'].rstrip('Z').split('+')[0]).date()
+        raw_due = str(payload.get('dueDate') or '').strip().rstrip('Z').split('+')[0]
+        if raw_due:
+            try:
+                due_date = datetime.fromisoformat(raw_due).date()
+            except ValueError:
+                raise PurchaseServiceError(f"Invalid due date format '{raw_due}'. Expected YYYY-MM-DD.")
         elif purchase_type == 'credit':
             due_date = invoice_date.date() + timedelta(days=distributor.credit_days)
 

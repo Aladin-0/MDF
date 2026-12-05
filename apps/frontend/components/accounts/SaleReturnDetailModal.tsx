@@ -16,6 +16,7 @@ import { Separator } from '@/components/ui/separator';
 import { salesApi } from '@/lib/apiClient';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { printBackendPdf } from '@/lib/printPdf';
 
 
 interface SaleReturnDetailModalProps {
@@ -65,6 +66,10 @@ export function SaleReturnDetailModal({ open, onOpenChange, returnId }: SaleRetu
     }, [returnId, open]);
 
     const handlePrint = () => {
+        if (returnId) {
+            void printBackendPdf(`/sales/returns/${returnId}/pdf/`, () => window.print());
+            return;
+        }
         window.print();
     };
 

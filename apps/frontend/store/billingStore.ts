@@ -293,7 +293,7 @@ export const useBillingStore = create<BillingState>()(
             // 1. Swap the base rate
             let newRate = item.rate;
             if (type === 'WHOLESALE') {
-                newRate = (item.pts && item.pts > 0) ? item.pts : (item.ptr || item.mrp || 0);
+                newRate = 0;
             } else {
                 newRate = item.mrp || 0;
             }
@@ -615,6 +615,7 @@ export const useBillingStore = create<BillingState>()(
         let totalCgst = 0;
         let totalSgst = 0;
         let totalMrp = 0;
+        let wholesaleItemDiscount = 0;
         let preExtraNet = 0;   // net after item-level rate discounts, BEFORE bill-level extra discount
         let netPayable = 0;   // net after BOTH item discounts AND extra discount
         let totalQtyCount = 0;
@@ -654,8 +655,11 @@ export const useBillingStore = create<BillingState>()(
             totalCgst += (rowTotalGst / 2);
             totalSgst += (rowTotalGst / 2);
 
-            // Track MRP for item-level discount display
+            // Track MRP for retail item-level discount display; in wholesale track actual line discount only
             totalMrp += (totalQty * (item.mrp || 0));
+            if (draft.saleType === 'WHOLESALE') {
+                wholesaleItemDiscount += Math.max(0, totalQty * ((item.saleRate || 0) - (item.rate || 0)));
+            }
 
             if (isControlledSchedule(item.scheduleType)) {
                 hasScheduleH = true;
@@ -663,8 +667,10 @@ export const useBillingStore = create<BillingState>()(
             }
         });
 
-        // itemDiscountAmount: saving from individual item rates vs MRP (BEFORE any bill-level extra discount)
-        const itemDiscountAmount = Math.max(0, totalMrp - preExtraNet);
+        // itemDiscountAmount: in retail, saving vs MRP; in wholesale, actual line discounts given
+        const itemDiscountAmount = draft.saleType === 'WHOLESALE'
+            ? toPaise(wholesaleItemDiscount)
+            : Math.max(0, totalMrp - preExtraNet);
 
         // extraDiscountAmount: saving from the global bill-level extra discount %
         const extraDiscountAmount = Math.max(0, preExtraNet - netPayable);

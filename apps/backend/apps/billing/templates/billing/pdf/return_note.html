@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "DejaVu Sans", Arial, sans-serif; font-size: 7.5pt; color: #64748b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 9pt; color: #0f172a; line-height: 1.35; }
+  .doc { border: 1.5px solid #0f172a; border-top: 4px solid {{ accent }}; }
+  table { width: 100%; border-collapse: collapse; }
+  .hdr { border-bottom: 1.5px solid #0f172a; padding: 10px 12px; background: #f8fafc; }
+  .hdr h1 { margin: 0; font-size: 13pt; text-transform: uppercase; }
+  .muted { color: #475569; font-size: 8.5pt; }
+  .meta { border-bottom: 1.5px solid #0f172a; }
+  .meta td { width: 50%; padding: 8px 12px; vertical-align: top; }
+  .meta td:first-child { border-right: 1px solid #cbd5e1; }
+  .items th { background: #f1f5f9; border-bottom: 1.5px solid #0f172a; border-right: 1px solid #cbd5e1; padding: 6px; font-size: 8pt; text-transform: uppercase; }
+  .items td { border-bottom: 1px solid #e2e8f0; border-right: 1px solid #cbd5e1; padding: 5px 6px; }
+  .items th:last-child, .items td:last-child { border-right: none; }
+  .items thead { display: table-header-group; }
+  .items tr { break-inside: avoid; }
+  .tr { text-align: right; } .tc { text-align: center; } .tl { text-align: left; }
+  .foot { border-top: 1.5px solid #0f172a; padding: 10px 12px; display: flex; justify-content: space-between; align-items: flex-end; break-inside: avoid; }
+</style>
+</head>
+<body>
+  <div class="doc">
+    <div class="hdr">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+        <div>
+          <h1>{{ outlet.name }}</h1>
+          <div class="muted">{{ outlet.address }}{% if outlet.city %}, {{ outlet.city }}{% endif %}</div>
+          <div class="muted">{% if outlet.phone %}Ph: {{ outlet.phone }} • {% endif %}{% if outlet.gstin %}GSTIN: {{ outlet.gstin }}{% endif %}</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="background:{{ accent }}; color:#fff; padding:4px 10px; font-weight:700; font-size:9.5pt; border-radius:3px;">{{ doc_title }}</div>
+          <div class="muted" style="margin-top:4px;"><strong>No:</strong> {{ doc_no }} &nbsp;|&nbsp; <strong>Date:</strong> {{ doc_date }}</div>
+        </div>
+      </div>
+    </div>
+
+    <table class="meta">
+      <tr>
+        <td>
+          <div class="muted"><strong>{{ party_label }}:</strong> {{ party_name }}</div>
+          <div class="muted"><strong>Phone:</strong> {{ party_phone }}</div>
+          <div class="muted"><strong>{{ ref_label }}:</strong> {{ ref_no }}</div>
+        </td>
+        <td>
+          <div class="muted"><strong>{{ mode_label }}:</strong> {{ mode_val }}</div>
+          {% if reason %}<div class="muted"><strong>Reason:</strong> {{ reason }}</div>{% endif %}
+        </td>
+      </tr>
+    </table>
+
+    <table class="items">
+      <thead>
+        <tr>
+          <th class="tc" style="width:6%;">SN</th>
+          <th class="tl" style="width:42%;">Product</th>
+          <th class="tl" style="width:16%;">Batch</th>
+          <th class="tc" style="width:12%;">Qty</th>
+          <th class="tr" style="width:12%;">Rate (₹)</th>
+          <th class="tr" style="width:12%;">Total (₹)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="tc">{{ r.sn }}</td>
+          <td class="tl"><strong>{{ r.name }}</strong></td>
+          <td class="tl">{{ r.batch }}</td>
+          <td class="tc">{{ r.qty }}</td>
+          <td class="tr">{{ r.rate }}</td>
+          <td class="tr"><strong>{{ r.amount }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="foot">
+      <div>
+        <div class="muted"><strong>Amount in Words:</strong> {{ amount_in_words }}</div>
+        {% if deduction %}<div class="muted"><strong>Deduction:</strong> ₹{{ deduction }}</div>{% endif %}
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:12pt; font-weight:700;">Total: ₹{{ total_amount }}</div>
+        <div class="muted" style="margin-top:18px; border-top:1px solid #94a3b8; padding-top:2px;">Authorized Signatory</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

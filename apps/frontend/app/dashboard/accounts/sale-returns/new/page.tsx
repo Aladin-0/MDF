@@ -52,7 +52,10 @@ function NewCreditNoteContent() {
     const [invoiceResults, setInvoiceResults] = useState<any[]>([]);
     const [showInvoiceDropdown, setShowInvoiceDropdown] = useState(false);
     const [searchLoading, setSearchLoading] = useState(false);
+    const [searchCompleted, setSearchCompleted] = useState(false);
     const dropdownRef = useRef<HTMLDivElement>(null);
+    const searchAbortRef = useRef<AbortController | null>(null);
+    const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const deductionNum = Math.max(0, parseFloat(deductionAmount) || 0);
     const netRefundAmount = Math.max(0, totalAmount - deductionNum);
@@ -107,25 +110,53 @@ function NewCreditNoteContent() {
         setShowCustomerDropdown(false);
     }
 
-    async function handleInvoiceSearch(q: string) {
+    function handleInvoiceSearch(q: string) {
         setInvoiceSearch(q);
-        if (!q.trim() || !outletId) {
+        if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+        if (searchAbortRef.current) searchAbortRef.current.abort();
+
+        const trimmed = q.trim();
+        if (!trimmed || !outletId) {
             setInvoiceResults([]);
             setShowInvoiceDropdown(false);
+            setSearchLoading(false);
+            setSearchCompleted(false);
+            if (!trimmed) setOriginalSaleId('');
             return;
         }
+
         setSearchLoading(true);
-        try {
-            const res = await voucherApi.searchSaleInvoices(outletId, q, customerId || undefined);
-            const list = res?.data ?? res ?? [];
-            setInvoiceResults(list);
-            setShowInvoiceDropdown(list.length > 0);
-        } catch {
-            setInvoiceResults([]);
-        } finally {
-            setSearchLoading(false);
-        }
+        setSearchCompleted(false);
+        setShowInvoiceDropdown(true);
+
+        searchTimerRef.current = setTimeout(async () => {
+            const controller = new AbortController();
+            searchAbortRef.current = controller;
+            try {
+                const res = await voucherApi.searchSaleInvoices(outletId, trimmed, undefined, controller.signal);
+                if (controller.signal.aborted) return;
+                const list = res?.data ?? res ?? [];
+                setInvoiceResults(list);
+                setSearchCompleted(true);
+                setShowInvoiceDropdown(true);
+            } catch (err: any) {
+                if (controller.signal.aborted || err?.name === 'AbortError') return;
+                setInvoiceResults([]);
+                setSearchCompleted(true);
+            } finally {
+                if (!controller.signal.aborted) {
+                    setSearchLoading(false);
+                }
+            }
+        }, 200);
     }
+
+    useEffect(() => {
+        return () => {
+            if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+            if (searchAbortRef.current) searchAbortRef.current.abort();
+        };
+    }, []);
 
     function handleSelectInvoice(inv: any) {
         setCustomerId(inv.customerId || '');
@@ -352,31 +383,37 @@ function NewCreditNoteContent() {
                             )}
                         </div>
 
-                        {showInvoiceDropdown && invoiceResults.length > 0 && (
+                        {showInvoiceDropdown && (invoiceResults.length > 0 || searchCompleted) && (
                             <div className="absolute z-50 mt-1 w-full rounded-md border border-slate-200 bg-white shadow-lg max-h-56 overflow-y-auto left-0">
-                                {invoiceResults.map((inv: any) => (
-                                    <button
-                                        key={inv.id}
-                                        type="button"
-                                        onClick={() => handleSelectInvoice(inv)}
-                                        className="w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors border-b border-slate-100 last:border-0"
-                                    >
-                                        <div className="flex justify-between items-start gap-2">
-                                            <div className="min-w-0">
-                                                <span className="font-semibold text-xs text-slate-800">{inv.invoiceNo}</span>
-                                                {inv.isDaybook && (
-                                                    <span className="ml-1.5 text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded border border-amber-200">
-                                                        Daybook
-                                                    </span>
-                                                )}
-                                                <span className="text-[11px] text-slate-500 ml-2">{inv.customerName}</span>
+                                {invoiceResults.length === 0 ? (
+                                    <div className="px-3 py-2.5 text-xs text-slate-500">
+                                        No matching invoices found for &ldquo;{invoiceSearch.trim()}&rdquo;
+                                    </div>
+                                ) : (
+                                    invoiceResults.map((inv: any) => (
+                                        <button
+                                            key={inv.id}
+                                            type="button"
+                                            onClick={() => handleSelectInvoice(inv)}
+                                            className="w-full text-left px-3 py-2 hover:bg-slate-50 transition-colors border-b border-slate-100 last:border-0"
+                                        >
+                                            <div className="flex justify-between items-start gap-2">
+                                                <div className="min-w-0">
+                                                    <span className="font-semibold text-xs text-slate-800">{inv.invoiceNo}</span>
+                                                    {inv.isDaybook && (
+                                                        <span className="ml-1.5 text-[9px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded border border-amber-200">
+                                                            Daybook
+                                                        </span>
+                                                    )}
+                                                    <span className="text-[11px] text-slate-500 ml-2">{inv.customerName}</span>
+                                                </div>
+                                                <div className="text-right text-[11px] font-mono font-medium text-slate-700">
+                                                    ₹{inv.grandTotal?.toFixed(2)}
+                                                </div>
                                             </div>
-                                            <div className="text-right text-[11px] font-mono font-medium text-slate-700">
-                                                ₹{inv.grandTotal?.toFixed(2)}
-                                            </div>
-                                        </div>
-                                    </button>
-                                ))}
+                                        </button>
+                                    ))
+                                )}
                             </div>
                         )}
                     </div>

@@ -13,6 +13,8 @@ import { calculateLineMargin, floorsOf, lineNetAmount } from '@/lib/billingMargi
 import { allowsLoose, wholePackWord } from '@/lib/packRules';
 import { getExpiryStatus, type ExpiryStatus } from '@/utils/expiry';
 import { cn } from '@/lib/utils';
+import { ScheduleTypeBadge } from '@/components/shared/ScheduleTypeBadge';
+import { isPrescriptionSchedule } from '@/constants/scheduleTypes';
 import { QtyStepper } from './QtyStepper';
 import { T } from './theme';
 
@@ -235,7 +237,10 @@ export function CartLineCard({ item, showMargin, extraDiscountPct = 0, landingCo
             >
                 <span className="flex w-full items-start justify-between gap-3">
                     <span className="min-w-0">
-                        <span className="line-clamp-2 text-base font-extrabold uppercase leading-snug text-slate-900">{item.name}</span>
+                        <span className="flex items-center gap-1.5 flex-wrap">
+                            <span className={cn('line-clamp-2 text-base font-extrabold uppercase leading-snug', isPrescriptionSchedule(item.scheduleType) ? 'text-red-600' : 'text-slate-900')}>{item.name}</span>
+                            <ScheduleTypeBadge type={item.scheduleType} />
+                        </span>
                         {item.composition && <span className="mt-0.5 block truncate text-sm text-slate-600">{item.composition}</span>}
                     </span>
                     <span className={cn('shrink-0 text-xl font-black tabular-nums', isLoss ? 'text-red-700' : 'text-slate-900')} data-testid="line-amount">

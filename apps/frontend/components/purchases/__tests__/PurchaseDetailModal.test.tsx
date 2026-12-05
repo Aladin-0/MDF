@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PurchaseDetailModal } from '../PurchaseDetailModal';
 
@@ -131,7 +131,7 @@ describe('PurchaseDetailModal (the purchase invoice as a document)', () => {
         const print = jest.spyOn(window, 'print').mockImplementation(() => {});
         setup();
         await userEvent.click(screen.getByRole('button', { name: /print \/ pdf/i }));
-        expect(print).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     });
 
     it('History and Return close the preview and go to their pages', async () => {

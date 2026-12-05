@@ -71,8 +71,6 @@ export const PURCHASE_ITEM_COLS = [
     { key: 'mrp',       width: 84  },
     { key: 'rate',      width: 88  },
     { key: 'gst',       width: 52  },
-    { key: 'ptr',       width: 70  },
-    { key: 'pts',       width: 70  },
     { key: 'disc',      width: 60  },
     { key: 'amount',    width: 104 },
     { key: 'expand',    width: 30  },
@@ -349,6 +347,40 @@ function PurchaseItemRowView({
                         </div>
                     )}
 
+                    {!searching && results.length === 0 && (value.ocrSuggestions?.length ?? 0) > 0 && (
+                        <div className="border-b border-slate-100">
+                            <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50/70">
+                                Similar in catalogue {value.ocrOriginalName ? `for "${value.ocrOriginalName}"` : ''}
+                            </div>
+                            {value.ocrSuggestions!.slice(0, 5).map((s) => (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    className="flex w-full flex-col justify-center border-l-2 border-transparent px-3 py-2 text-left hover:border-primary hover:bg-slate-50"
+                                    onMouseDown={(e) => {
+                                        e.preventDefault();
+                                        handleSelectResult({
+                                            id: s.id,
+                                            name: s.name,
+                                            packSize: s.packSize ?? undefined,
+                                            packUnit: s.packUnit ?? undefined,
+                                            hsnCode: s.hsnCode ?? '',
+                                            gstRate: s.gstRate ?? 0,
+                                            mrp: s.mrp ?? 0,
+                                            saleRate: 0,
+                                            batches: [],
+                                        } as unknown as ProductSearchResult);
+                                    }}
+                                >
+                                    <span className="text-sm font-semibold text-slate-900">{s.name}</span>
+                                    <span className="text-xs tabular-nums text-slate-600">
+                                        {s.packSize ? `Pack ${s.packSize} · ` : ''}GST {s.gstRate ?? 0}% · MRP ₹{(s.mrp ?? 0).toFixed(2)}
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                     {!searching && results.length === 0 && query.length >= 2 && (
                         <div className="px-3 py-2 text-xs text-slate-500">
                             No results for &ldquo;{query}&rdquo;
@@ -450,7 +482,7 @@ function PurchaseItemRowView({
                                 placeholder="Search product…"
                                 onChange={(e) => handleQueryChange(e.target.value)}
                                 onFocus={() => {
-                                    if (query.length >= 2 || results.length > 0) openDropdown();
+                                    if (query.length >= 2 || results.length > 0 || (value.ocrSuggestions?.length ?? 0) > 0) openDropdown();
                                 }}
                                 onKeyDown={(e) => {
                                     if (dropdownOpen) {
@@ -525,7 +557,10 @@ function PurchaseItemRowView({
                             const billName = value.ocrOriginalName;
                             const sameName = normName(billName) === normName(value.productName);
                             const lowConfidence = !!value.productId && (value.ocrMatchConfidence ?? 1) < 0.9;
-                            const suggestions = !value.productId ? (value.ocrSuggestions ?? []) : [];
+                            const rawSuggestions = value.ocrSuggestions ?? [];
+                            const suggestions = (!value.productId || lowConfidence)
+                                ? rawSuggestions.filter((s) => s.id !== value.productId)
+                                : [];
                             const rowNote = value.ocrRowNote;
                             if (sameName && !lowConfidence && suggestions.length === 0 && !rowNote && !rowPhotoSrc) return null;
                             return (
@@ -558,7 +593,8 @@ function PurchaseItemRowView({
                                         </p>
                                     )}
                                     {suggestions.length > 0 && (
-                                        <div className="mt-0.5 flex flex-wrap gap-1">
+                                        <div className="mt-1 flex flex-wrap items-center gap-1" data-testid="desktop-ocr-suggestions">
+                                            <span className="text-[10px] font-semibold text-amber-800">Similar:</span>
                                             {suggestions.slice(0, 3).map((s) => (
                                                 <button
                                                     key={s.id}
@@ -576,9 +612,9 @@ function PurchaseItemRowView({
                                                         saleRate: 0,
                                                         batches: [],
                                                     } as unknown as ProductSearchResult)}
-                                                    className="max-w-[180px] truncate rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium text-primary hover:bg-blue-100"
+                                                    className="max-w-[180px] truncate rounded border border-sky-400 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 hover:bg-sky-100"
                                                 >
-                                                    {s.name}
+                                                    Use {s.name}
                                                 </button>
                                             ))}
                                         </div>
@@ -760,32 +796,6 @@ function PurchaseItemRowView({
                         className={cellInputCls(false, 'right')}
                         value={value.gstRate || ''}
                         onChange={(e) => num('gstRate', e.target.value)}
-                    />
-                </td>
-
-                {/* PTR */}
-                <td className={td}>
-                    <input
-                        data-field="ptr"
-                        aria-label={`PTR, medicine ${index + 1}`}
-                        autoComplete="off"
-                        type="number" min={0} step="0.01"
-                        className={cellInputCls(false, 'right')}
-                        value={value.ptr || ''}
-                        onChange={(e) => num('ptr', e.target.value)}
-                    />
-                </td>
-
-                {/* PTS */}
-                <td className={td}>
-                    <input
-                        data-field="pts"
-                        aria-label={`PTS, medicine ${index + 1}`}
-                        autoComplete="off"
-                        type="number" min={0} step="0.01"
-                        className={cellInputCls(false, 'right')}
-                        value={value.pts || ''}
-                        onChange={(e) => num('pts', e.target.value)}
                     />
                 </td>
 

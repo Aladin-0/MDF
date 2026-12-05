@@ -2,6 +2,8 @@
 
 import { AlertTriangle, ArrowLeftRight, Plus, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ScheduleTypeBadge } from '@/components/shared/ScheduleTypeBadge';
+import { isPrescriptionSchedule } from '@/constants/scheduleTypes';
 import { T } from './theme';
 import { describeInBill, formatExpiry, sellableBatches, stockWording } from './AddLineSheet';
 import type { ProductSearchResult } from '@/types';
@@ -39,7 +41,8 @@ export function SearchResultRow({ product, onAdd, inBill, onSubstitutes, onShort
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-base font-bold leading-tight text-slate-900">{product.name}</span>
+                        <span className={cn('text-base font-bold leading-tight', isPrescriptionSchedule(product.scheduleType) ? 'text-red-600' : 'text-slate-900')}>{product.name}</span>
+                        <ScheduleTypeBadge type={product.scheduleType} size="sm" />
                         {product.isLowStock && inStock && <AlertTriangle aria-label="Low stock" className="h-4 w-4 shrink-0 text-amber-600" />}
                     </div>
                     <div className="mt-0.5 text-sm font-medium text-slate-600">

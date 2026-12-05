@@ -235,9 +235,13 @@ export const useSettingsStore = create<SettingsState>()(
                         state.printerType = 'thermal'
                         state.thermalWidth = '80mm'
                     }
+                    // 57mm thermal disabled — fall back to A4
+                    // if (state.printerType === 'thermal_57mm') {
+                    //     state.printerType = 'thermal'
+                    //     state.thermalWidth = '58mm'
+                    // }
                     if (state.printerType === 'thermal_57mm') {
-                        state.printerType = 'thermal'
-                        state.thermalWidth = '58mm'
+                        state.printerType = 'a4'
                     }
                 }
                 if (v < 3) {

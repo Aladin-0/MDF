@@ -12,6 +12,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { cn } from '@/lib/utils';
 import type { PurchaseInvoiceFull } from '@/types';
 import { PURCHASE_PAPER_WIDTH_PX, PurchaseInvoiceDocument, type Letterhead } from './PurchaseInvoiceDocument';
+import { printBackendPdf, downloadBackendPdf } from '@/lib/printPdf';
 
 interface PurchaseDetailModalProps {
     onEdit?: (invoice: PurchaseInvoiceFull) => void;
@@ -111,7 +112,10 @@ export function PurchaseDetailModal({ open, onOpenChange, invoice, onEdit }: Pur
                         )}
                         <Button variant="outline" size="sm" onClick={() => go(`/dashboard/purchases/revisions/${d.id}`)}><History className="mr-2 h-4 w-4" aria-hidden="true" /> History</Button>
                         <Button variant="outline" size="sm" onClick={() => go(`/dashboard/accounts/purchase-returns/new?invoiceNo=${encodeURIComponent(d.invoiceNo)}`)}><Undo2 className="mr-2 h-4 w-4" aria-hidden="true" /> Return</Button>
-                        <Button size="sm" onClick={() => window.print()} title="Opens the print window: choose “Save as PDF” as the printer to download it">
+                        <Button variant="outline" size="sm" onClick={() => void downloadBackendPdf(`/purchases/${d.id}/pdf/`, d.invoiceNo || 'purchase', () => window.print())}>
+                            <Printer className="mr-2 h-4 w-4" aria-hidden="true" /> Download PDF
+                        </Button>
+                        <Button size="sm" onClick={() => void printBackendPdf(`/purchases/${d.id}/pdf/`, () => window.print())}>
                             <Printer className="mr-2 h-4 w-4" aria-hidden="true" /> Print / PDF
                         </Button>
                     </div>

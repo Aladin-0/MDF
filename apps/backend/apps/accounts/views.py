@@ -1038,12 +1038,21 @@ class CustomerListView(APIView):
                 outlet=outlet, phone=phone, account_holder__isnull=True
             ).first()
             if existing:
+                existing_ledger_id = Ledger.objects.filter(
+                    linked_customer=existing, group__name='Sundry Debtors'
+                ).values_list('id', flat=True).first()
                 return Response(
                     {
                         'detail': (
                             f'A customer with mobile number {phone} already exists ("{existing.name}"). '
                             'Search for them in Customer Search.'
-                        )
+                        ),
+                        'existingCustomer': {
+                            'id': str(existing.id),
+                            'name': existing.name,
+                            'phone': existing.phone,
+                            'ledgerId': str(existing_ledger_id) if existing_ledger_id else None,
+                        },
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
@@ -1420,7 +1429,8 @@ class CustomerPurchaseHistoryView(APIView):
         from apps.billing.models import SaleInvoice, SaleItem
         # A person's history is the bills made FOR them (patient), plus their own bills with no patient; a family account's
         # history is every bill on the account.
-        history_filter = Q(customer=customer) if customer.is_family_account else (
+        is_account = customer.is_family_account or customer.members.exists()
+        history_filter = Q(customer=customer) if is_account else (
             Q(patient=customer) | Q(customer=customer, patient__isnull=True))
         invoices = SaleInvoice.objects.filter(
             history_filter,

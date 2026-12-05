@@ -99,21 +99,23 @@ export function FamilyFields({ values, onPatch, outletId, personName, isEditing,
             )}
 
             {mode !== 'shared' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className={cn('grid grid-cols-1 gap-3', !isEditing && mode === 'join' && 'sm:grid-cols-2')}>
                     <div className="space-y-1.5">
                         <Label className="text-sm">Gender</Label>
-                        <select aria-label="Gender" className="w-full h-9 rounded-md border px-2 text-sm" value={values.gender} onChange={(e) => onPatch({ gender: e.target.value })}>
+                        <select aria-label="Gender" className="w-full h-9 rounded-md border px-2 text-sm bg-white" value={values.gender} onChange={(e) => onPatch({ gender: e.target.value })}>
                             <option value="">—</option><option value="M">Male</option><option value="F">Female</option><option value="O">Other</option>
                         </select>
                     </div>
-                    <div className="space-y-1.5">
-                        <Label className="text-sm">{mode === 'join' && values.accountHolderName ? `Relationship to ${values.accountHolderName}` : 'Relationship'}</Label>
-                        <select aria-label="Relationship" className="w-full h-9 rounded-md border px-2 text-sm" value={values.relationship}
-                            onChange={(e) => onPatch({ relationship: e.target.value === 'Self' ? '' : e.target.value })}>
-                            <option value="">—</option>
-                            {RELATIONSHIPS.map((r) => <option key={r} value={r === 'Self' ? '' : r}>{r}</option>)}
-                        </select>
-                    </div>
+                    {!isEditing && mode === 'join' && (
+                        <div className="space-y-1.5">
+                            <Label className="text-sm">{values.accountHolderName ? `Relationship to ${values.accountHolderName}` : 'Relationship'}</Label>
+                            <select aria-label="Relationship" className="w-full h-9 rounded-md border px-2 text-sm bg-white" value={values.relationship}
+                                onChange={(e) => onPatch({ relationship: e.target.value === 'Self' ? '' : e.target.value })}>
+                                <option value="">—</option>
+                                {RELATIONSHIPS.map((r) => <option key={r} value={r === 'Self' ? '' : r}>{r}</option>)}
+                            </select>
+                        </div>
+                    )}
                 </div>
             )}
 

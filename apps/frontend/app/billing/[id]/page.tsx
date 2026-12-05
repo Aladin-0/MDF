@@ -8,12 +8,13 @@ import { Button } from '@/components/ui/button'
 import { salesApi } from '@/lib/apiClient'
 import { ManavataA4Invoice } from '@/components/print/ManavataA4Invoice'
 import { InvoicePrintSheet } from '@/components/print/InvoicePrintSheet'
-import { PaperSelect, useInvoicePaper } from '@/components/print/PaperSelect'
+import { PaperSelect, pdfParamsForPaper, useInvoicePaper } from '@/components/print/PaperSelect'
 import { InvoiceThermal } from '@/components/billing/InvoiceThermal'
 import { useSettingsStore } from '@/store/settingsStore'
 import { useAuthStore } from '@/store/authStore'
 import { useBillingStore } from '@/store/billingStore'
 import { useOutletSettings } from '@/hooks/useOutletSettings'
+import { printBackendPdf } from '@/lib/printPdf'
 
 // Loading Skeleton
 function InvoiceSkeleton() {
@@ -62,10 +63,17 @@ export default function PastInvoicePage() {
     const printRef = useRef<HTMLDivElement>(null)
     const paper = useInvoicePaper()
 
+    const isThermal = printerType?.startsWith('thermal')
     const handlePrint = () => {
+        if (!isThermal && invoiceId) {
+            const outletId = (invoice as any)?.outletId || invoice?.outlet?.id || authOutlet?.id || null
+            void printBackendPdf(`/sales/${invoiceId}/pdf/?${pdfParamsForPaper(paper.value, outletId)}`, () => {
+                if (typeof window !== 'undefined') window.print()
+            })
+            return
+        }
         if (typeof window !== 'undefined') window.print()
     }
-    const isThermal = printerType?.startsWith('thermal')
 
     const { data: invoice, isLoading, isError } = useQuery({
         queryKey: ['invoice', invoiceId],
@@ -171,7 +179,8 @@ export default function PastInvoicePage() {
                 
                 <div className="overflow-x-auto">{bill}</div>
                 {/* the copy the printer gets (also for Ctrl+P) */}
-                <InvoicePrintSheet page={!isThermal ? paper.page : printerType === 'thermal_80mm' ? '80mm auto' : '57mm auto'} zoom={isThermal ? 1 : paper.zoom}>
+                {/* 57mm thermal disabled: default to 80mm when thermal is selected */}
+                <InvoicePrintSheet page={!isThermal ? paper.page : '80mm auto'} zoom={isThermal ? 1 : paper.zoom}>
                     {bill}
                 </InvoicePrintSheet>
             </div>

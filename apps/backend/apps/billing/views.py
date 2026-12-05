@@ -1559,7 +1559,8 @@ class SaleListView(APIView):
                 # A family account sees every bill on it; a person sees the bills made FOR them (patient) plus their own
                 # with no patient. Bills of a member are filed under the account, so customer_id alone showed them nothing.
                 from django.db.models import Q as _Q
-                invoices = invoices.filter(_Q(customer_id=customer_id) if customer_obj.is_family_account
+                is_account = customer_obj.is_family_account or customer_obj.members.exists()
+                invoices = invoices.filter(_Q(customer_id=customer_id) if is_account
                                            else _Q(patient_id=customer_id) | _Q(customer_id=customer_id, patient__isnull=True))
             except Customer.DoesNotExist:
                 pass
@@ -1875,13 +1876,32 @@ class SaleListView(APIView):
             }
             # Compute invoice-level cost from prefetched items
             invoice_cost = 0.0
+            include_items = request.query_params.get('includeItems') in ('1', 'true')
+            serialized_items = []
             for item in invoice.items.all():
                 if item.batch and hasattr(item.batch, 'purchase_rate') and item.batch.purchase_rate:
                     pack_size = item.pack_size or 1
                     total_qty = item.qty_strips + (item.qty_loose / pack_size)
                     invoice_cost += float(item.batch.purchase_rate) * total_qty
+                if include_items:
+                    serialized_items.append({
+                        'id': str(item.id),
+                        'productId': str(item.batch.product_id) if item.batch else None,
+                        'batchId': str(item.batch_id) if item.batch_id else None,
+                        'batchNo': item.batch_no,
+                        'productName': item.product_name,
+                        'qtyStrips': item.qty_strips,
+                        'qtyLoose': item.qty_loose,
+                        'packSize': item.pack_size,
+                        'packUnit': item.pack_unit,
+                        'scheduleType': item.schedule_type,
+                        'rate': float(item.rate),
+                        'totalAmount': float(item.total_amount),
+                    })
             result['invoiceCost']   = round(invoice_cost, 2)
             result['invoiceProfit'] = round(float(invoice.grand_total) - invoice_cost, 2)
+            if include_items:
+                result['items'] = serialized_items
             results.append(result)
 
         # ── Customer ledger fallback: if filtering by customer and no SaleInvoice rows exist ──
@@ -4129,7 +4149,7 @@ class SaleInvoiceSearchView(APIView):
             return Response({'detail': 'Outlet not found'}, status=404)
 
         customer_id = request.query_params.get('customerId')
-        qs = SaleInvoice.objects.filter(outlet=outlet, is_return=False).select_related('customer', 'doctor').prefetch_related('items')
+        qs = SaleInvoice.objects.filter(outlet=outlet, is_return=False).select_related('customer', 'patient', 'doctor').prefetch_related('items')
         if customer_id:
             qs = qs.filter(customer_id=customer_id)
 
@@ -4140,6 +4160,9 @@ class SaleInvoiceSearchView(APIView):
                 Q(invoice_no__icontains=clean_q)
                 | Q(customer__name__icontains=clean_q)
                 | Q(customer__phone__icontains=clean_q)
+                | Q(patient__name__icontains=clean_q)
+                | Q(patient__phone__icontains=clean_q)
+                | Q(walk_in_name__icontains=clean_q)
                 | Q(doctor__name__icontains=clean_q)
                 | Q(hospital_name__icontains=clean_q)
             )
@@ -4152,7 +4175,7 @@ class SaleInvoiceSearchView(APIView):
                 query |= Q(invoice_no__icontains=str(last_num))
             qs = qs.filter(query)
 
-        qs = qs.order_by('-invoice_date')[:10]
+        qs = qs.order_by('-invoice_date')[:25]
 
         results = []
         for inv in qs:
@@ -4189,7 +4212,7 @@ class SaleInvoiceSearchView(APIView):
                 'id': str(inv.id),
                 'invoiceNo': inv.invoice_no,
                 'date': str(inv.invoice_date.date()) if hasattr(inv.invoice_date, 'date') else str(inv.invoice_date),
-                'customerName': inv.customer.name if inv.customer else 'Walk-in',
+                'customerName': (inv.patient.name if inv.patient else None) or inv.walk_in_name or (inv.customer.name if inv.customer else 'Walk-in'),
                 'customerId': str(inv.customer.id) if inv.customer else None,
                 'doctorName': inv.doctor.name if inv.doctor else None,
                 'hospitalName': inv.hospital_name,
@@ -4197,7 +4220,7 @@ class SaleInvoiceSearchView(APIView):
                 'items': items,
             })
 
-        if len(results) < 10 and q:
+        if len(results) < 25 and q:
             from apps.accounts.models import JournalEntry
 
             existing_nos = {r['invoiceNo'].lower() for r in results}
@@ -4215,7 +4238,7 @@ class SaleInvoiceSearchView(APIView):
             je_qs = JournalEntry.objects.filter(
                 outlet=outlet,
                 source_type='SALE',
-            ).filter(je_query).exclude(source_id__in=existing_sale_ids).prefetch_related('lines__ledger').order_by('-date')
+            ).filter(je_query).exclude(source_id__in=existing_sale_ids).prefetch_related('lines__ledger').order_by('-date')[:15]
 
             for je in je_qs:
                 narration = (je.narration or '').strip()
@@ -4543,3 +4566,45 @@ class DraftInvoiceDetailView(generics.RetrieveUpdateDestroyAPIView):
         if outlet_id:
             return DraftInvoice.objects.filter(outlet_id=outlet_id)
         return super().get_queryset()
+
+
+class LastRatesView(APIView):
+    """GET /api/v1/sales/last-rates/?outletId=...&customerId=...&productIds=id1,id2"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        outlet_id = request.query_params.get('outletId')
+        customer_id = request.query_params.get('customerId')
+        raw_ids = (request.query_params.get('productIds') or '').strip()
+        if not outlet_id or not customer_id or not raw_ids:
+            return Response({'data': {}})
+
+        product_ids = [pid.strip() for pid in raw_ids.split(',') if pid.strip()][:100]
+        if not product_ids:
+            return Response({'data': {}})
+
+        from apps.billing.models import SaleItem
+        items = (
+            SaleItem.objects.filter(
+                invoice__outlet_id=outlet_id,
+                invoice__customer_id=customer_id,
+                invoice__is_return=False,
+                invoice__is_cancelled=False,
+                batch__product_id__in=product_ids,
+            )
+            .select_related('invoice', 'batch')
+            .order_by('-invoice__invoice_date', '-invoice__created_at')
+        )
+
+        out = {}
+        for it in items:
+            pid = str(it.batch.product_id) if it.batch_id else None
+            if not pid or pid in out:
+                continue
+            out[pid] = {
+                'rate': float(it.rate or it.sale_rate or 0),
+                'discountPct': float(it.discount_pct or 0),
+                'invoiceNo': it.invoice.invoice_no,
+                'invoiceDate': it.invoice.invoice_date.isoformat() if it.invoice.invoice_date else None,
+            }
+        return Response({'data': out})

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useForm, Controller, useFieldArray } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { SuggestInput } from '@/components/shared/SuggestInput';
 import { useMagicSubmit } from '@/hooks/useMagicSubmit';
 import {
@@ -70,15 +70,6 @@ interface FormValues {
     reorderQty: number;
     isFridge: boolean;
     isDiscontinued: boolean;
-    batches: {
-        batchNo: string;
-        expiryDate: string;
-        qtyStrips: number;
-        qtyLoose: number;
-        mrp: number;
-        margin: number;
-        landingRate: number;
-    }[];
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -115,14 +106,7 @@ export function EditProductModal({
         watch,
         getValues,
         formState: { errors, isDirty },
-    } = useForm<FormValues>({
-        defaultValues: { batches: [] }
-    });
-
-    const { fields: batchFields, remove: removeBatch } = useFieldArray({
-        control,
-        name: 'batches'
-    });
+    } = useForm<FormValues>();
 
     const watchPackType = watch('packType');
     const watchPackUnit = watch('packUnit');
@@ -148,21 +132,6 @@ export function EditProductModal({
         }
         // Box / Packet / Other: the user enters "12 Strips" or "10 Pieces" themselves.
     };
-
-    // Watch batches for margin calc
-    const watchedBatches = watch('batches');
-
-    useEffect(() => {
-        watchedBatches?.forEach((batch, index) => {
-            if (batch.mrp && batch.margin != null) {
-                const calculatedLanding = batch.mrp - (batch.mrp * (batch.margin / 100));
-                // Only update if it actually changed to prevent infinite loops
-                if (Math.abs(batch.landingRate - calculatedLanding) > 0.01) {
-                    setValue(`batches.${index}.landingRate`, Number(calculatedLanding.toFixed(2)), { shouldDirty: true });
-                }
-            }
-        });
-    }, [watchedBatches, setValue]);
 
     // Populate form when product changes
     useEffect(() => {
@@ -210,7 +179,6 @@ export function EditProductModal({
                 barcode:        values.barcode || undefined,
                 isFridge:       values.isFridge,
                 isDiscontinued: values.isDiscontinued,
-                batches:        values.batches,
             });
 
             if (outlet?.id) {
@@ -277,9 +245,14 @@ export function EditProductModal({
                             <Package className="h-5 w-5 text-indigo-600" />
                         </div>
                         <div className="min-w-0">
-                            <DialogTitle className="text-lg font-bold text-slate-800">
-                                Edit Product
-                            </DialogTitle>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <DialogTitle className="text-lg font-bold text-slate-800">
+                                    Edit Master Product
+                                </DialogTitle>
+                                <Badge variant="outline" className="bg-indigo-100/80 text-indigo-700 border-indigo-200 text-[10px] font-semibold">
+                                    Master Catalog · All Outlets
+                                </Badge>
+                            </div>
                             <p className="text-sm text-slate-500 mt-0.5 font-mono truncate max-w-full sm:max-w-md">
                                 {product.name}
                             </p>
@@ -303,10 +276,9 @@ export function EditProductModal({
                     <div className="flex-1 overflow-y-auto">
                         <div className="px-4 sm:px-6 pt-5 pb-6">
                             <Tabs defaultValue="attributes" className="w-full">
-                                <TabsList className="w-full flex sm:grid sm:grid-cols-3 mb-6 bg-slate-100">
+                                <TabsList className="w-full flex sm:grid sm:grid-cols-2 mb-6 bg-slate-100">
                                     <TabsTrigger value="attributes" className="max-sm:flex-1">Attributes</TabsTrigger>
                                     <TabsTrigger value="compliance" className="max-sm:flex-1">Compliance</TabsTrigger>
-                                    <TabsTrigger value="batches" className="max-sm:flex-1">Batches & Pricing</TabsTrigger>
                                 </TabsList>
 
                                 <TabsContent value="attributes" className="space-y-6 outline-none">
@@ -454,51 +426,6 @@ export function EditProductModal({
                                             </div>
                                         </div>
                                     </Section>
-                                </TabsContent>
-
-                                <TabsContent value="batches" className="space-y-6 outline-none">
-                                    <div className="flex justify-between items-center mb-4">
-                                        <h3 className="text-sm font-semibold text-slate-700">Active Batches</h3>
-                                    </div>
-
-                                    {batchFields.length === 0 ? (
-                                        <div className="text-center py-8 text-slate-500 border border-dashed rounded-lg bg-slate-50">
-                                            Batches are added by receiving a purchase and edited on the product&apos;s own page. They cannot be added here.
-                                        </div>
-                                    ) : (
-                                        <div className="space-y-4">
-                                            {batchFields.map((field, index) => (
-                                                <div key={field.id} className="p-4 border rounded-lg bg-white relative shadow-sm border-slate-200 group">
-                                                    <button type="button" onClick={() => removeBatch(index)} className="absolute top-2 right-2 text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                        &times;
-                                                    </button>
-                                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-2">
-                                                        <Field label="Batch No">
-                                                            <Input {...register(`batches.${index}.batchNo`)} placeholder="B123" />
-                                                        </Field>
-                                                        <Field label="Expiry (YYYY-MM)">
-                                                            <Input type="month" {...register(`batches.${index}.expiryDate`)} />
-                                                        </Field>
-                                                        <Field label="Qty (Strips)">
-                                                            <Input type="number" min={0} {...register(`batches.${index}.qtyStrips`, { valueAsNumber: true })} />
-                                                        </Field>
-                                                        <Field label="Qty (Loose)">
-                                                            <Input type="number" min={0} {...register(`batches.${index}.qtyLoose`, { valueAsNumber: true })} />
-                                                        </Field>
-                                                        <Field label="MRP (₹)">
-                                                            <Input type="number" step="0.01" {...register(`batches.${index}.mrp`, { valueAsNumber: true })} />
-                                                        </Field>
-                                                        <Field label="Margin (%)">
-                                                            <Input type="number" step="0.1" {...register(`batches.${index}.margin`, { valueAsNumber: true })} />
-                                                        </Field>
-                                                        <Field label="Landing Rate (₹)" className="md:col-span-2">
-                                                            <Input type="number" step="0.01" {...register(`batches.${index}.landingRate`, { valueAsNumber: true })} className="bg-indigo-50 border-indigo-200" />
-                                                        </Field>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
                                 </TabsContent>
                             </Tabs>
                         </div>

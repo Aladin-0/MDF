@@ -10,6 +10,8 @@ import { productsApi } from '@/lib/apiClient';
 import { useOutletId } from '@/hooks/useOutletId';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { isPrescriptionSchedule } from '@/constants/scheduleTypes';
+import { ScheduleTypeBadge } from '@/components/shared/ScheduleTypeBadge';
 import { Check, X, Trash2, Loader2, AlertTriangle } from 'lucide-react';
 import { calculateRowTotals } from '@/lib/cartUtils';
 import { floorsOf } from '@/lib/billingMarginUtils';
@@ -57,8 +59,11 @@ export function InlineRowEditor({ item, saleType = 'RETAIL', onSave, onCancel, o
 
     const isSameBatch = selectedBatchId === item.batchId;
     const historicalBaseRate = isSameBatch ? (item.saleRate || item.mrp) : undefined;
-    const [customPtr, setCustomPtr] = useState(item.ptr?.toString() || historicalBaseRate?.toString() || '');
-    const [customPts, setCustomPts] = useState(item.pts?.toString() || historicalBaseRate?.toString() || '');
+    const [customRate, setCustomRate] = useState(
+        saleType === 'WHOLESALE'
+            ? (item.rate > 0 ? item.rate.toString() : '')
+            : (item.rate || item.saleRate || item.mrp).toString()
+    );
     const qtyInputRef = useRef<HTMLInputElement>(null);
 
     // Fetch the product details to get all available batches
@@ -115,10 +120,13 @@ export function InlineRowEditor({ item, saleType = 'RETAIL', onSave, onCancel, o
 
     useEffect(() => {
         if (selectedBatchId !== item.batchId) {
-            setCustomPtr(saleType === 'WHOLESALE' ? (currentBatch.ptr || currentBatch.mrp).toString() : currentBatch.mrp.toString());
-            setCustomPts(saleType === 'WHOLESALE' ? (currentBatch.pts || currentBatch.mrp).toString() : currentBatch.mrp.toString());
+            setCustomRate(
+                saleType === 'WHOLESALE'
+                    ? ''
+                    : currentBatch.mrp.toString()
+            );
         }
-    }, [selectedBatchId, currentBatch.mrp, currentBatch.pts, currentBatch.ptr, item.batchId, saleType]);
+    }, [selectedBatchId, currentBatch.mrp, item.batchId, saleType]);
     
     const canonicalPackType = currentBatch?.packType || productInfo?.packType || item.packType || '';
     // the server's answer (allowsLoose), not a local guess: a Loose entry it would refuse must not be offered
@@ -126,7 +134,7 @@ export function InlineRowEditor({ item, saleType = 'RETAIL', onSave, onCancel, o
     const effectiveQtyLoose = hasLoose ? qtyLoose : '0';
     const effectiveFreeLoose = hasLoose ? freeQtyLoose : '0';
 
-    const currentBaseRate = saleType === 'WHOLESALE' ? (parseFloat(customPts) || parseFloat(customPtr) || currentBatch.pts || currentBatch.ptr || currentBatch.mrp) : (historicalBaseRate ?? currentBatch.mrp);
+    const currentBaseRate = saleType === 'WHOLESALE' ? (parseFloat(customRate) || 0) : (historicalBaseRate ?? currentBatch.mrp);
 
     const {
         tQtyFractional, tQtyLoose, rate, sellAmount, dPct, dAmount,
@@ -181,8 +189,6 @@ export function InlineRowEditor({ item, saleType = 'RETAIL', onSave, onCancel, o
             packUnit: currentBatch.packUnit,
             taxableAmount,
             gstAmount,
-            ptr: saleType === 'WHOLESALE' ? (parseFloat(customPtr) || undefined) : undefined,
-            pts: saleType === 'WHOLESALE' ? (parseFloat(customPts) || undefined) : undefined
         });
     };
 
@@ -216,8 +222,9 @@ export function InlineRowEditor({ item, saleType = 'RETAIL', onSave, onCancel, o
                     {/* Header Row */}
                     <div className="flex justify-between items-start border-b border-blue-200 pb-3">
                         <div>
-                            <h3 className="font-bold text-lg text-slate-800 flex items-center gap-2">
+                            <h3 className={cn('font-bold text-lg flex items-center gap-2', isPrescriptionSchedule(item.scheduleType) ? 'text-red-600' : 'text-slate-800')}>
                                 {item.name}
+                                <ScheduleTypeBadge type={item.scheduleType} size="sm" />
                                 {isFetching && <Loader2 className="w-4 h-4 text-blue-500 animate-spin" />}
                             </h3>
                             <p className="text-xs text-slate-500 font-medium">
@@ -364,56 +371,21 @@ export function InlineRowEditor({ item, saleType = 'RETAIL', onSave, onCancel, o
                                                 />
                                             </div>
                                         )}
-                                        {saleType === 'WHOLESALE' ? (
-                                            <>
-                                                <div>
-                                                    <label className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider block mb-1">
-                                                        PTR (₹)
-                                                    </label>
-                                                    <Input 
-                                                        type="number" 
-                                                        min="0"
-                                                        step="0.01"
-                                                        value={customPtr}
-                                                        onChange={(e) => setCustomPtr(e.target.value)}
-                                                        onKeyDown={handleKeyDown}
-                                                        onFocus={(e) => e.target.select()}
-                                                        className="w-20 border-indigo-300 focus-visible:ring-indigo-500 font-bold text-center"
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <label className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider block mb-1">
-                                                        PTS (₹)
-                                                    </label>
-                                                    <Input 
-                                                        type="number" 
-                                                        min="0"
-                                                        step="0.01"
-                                                        value={customPts}
-                                                        onChange={(e) => setCustomPts(e.target.value)}
-                                                        onKeyDown={handleKeyDown}
-                                                        onFocus={(e) => e.target.select()}
-                                                        className="w-20 border-indigo-300 focus-visible:ring-indigo-500 font-bold text-center"
-                                                    />
-                                                </div>
-                                            </>
-                                        ) : (
-                                            <div>
-                                                <label className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider block mb-1">
-                                                    Rate (₹)
-                                                </label>
-                                                <Input 
-                                                    type="number" 
-                                                    min="0"
-                                                    step="0.01"
-                                                    value={customPtr}
-                                                    onChange={(e) => setCustomPtr(e.target.value)}
-                                                    onKeyDown={handleKeyDown}
-                                                    onFocus={(e) => e.target.select()}
-                                                    className="w-20 border-indigo-300 focus-visible:ring-indigo-500 font-bold text-center"
-                                                />
-                                            </div>
-                                        )}
+                                        <div>
+                                            <label className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider block mb-1">
+                                                Rate (₹)
+                                            </label>
+                                            <Input 
+                                                type="number" 
+                                                min="0"
+                                                step="0.01"
+                                                value={customRate}
+                                                onChange={(e) => setCustomRate(e.target.value)}
+                                                onKeyDown={handleKeyDown}
+                                                onFocus={(e) => e.target.select()}
+                                                className="w-24 border-indigo-300 focus-visible:ring-indigo-500 font-bold text-center"
+                                            />
+                                        </div>
                                     </>
                                 )}
                                 <div>

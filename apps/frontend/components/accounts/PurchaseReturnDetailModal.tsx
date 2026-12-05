@@ -13,6 +13,7 @@ import {
 import { DebitNote } from '@/types';
 import { useAuthStore } from '@/store/authStore';
 import { useSettingsStore } from '@/store/settingsStore';
+import { printBackendPdf } from '@/lib/printPdf';
 
 interface PurchaseReturnDetailModalProps {
     open: boolean;
@@ -39,6 +40,10 @@ export function PurchaseReturnDetailModal({ open, onOpenChange, note }: Purchase
     if (!displayNote) return null;
 
     const handlePrint = () => {
+        if (displayNote?.id) {
+            void printBackendPdf(`/purchase-returns/${displayNote.id}/pdf/`, () => window.print());
+            return;
+        }
         window.print();
     };
 

@@ -2,7 +2,8 @@
 
 import { BillingHeaderStrip } from '@/components/billing/BillingHeaderStrip';
 import { MainInvoiceWorkspace } from '@/components/billing/MainInvoiceWorkspace';
-import { RightBillingRail } from '@/components/billing/RightBillingRail';
+import { BottomCheckoutBar } from '@/components/billing/BottomCheckoutBar';
+import { CustomerHistoryRail } from '@/components/billing/CustomerHistoryRail';
 import { ActiveBillsTabs } from '@/components/billing/ActiveBillsTabs';
 import { GlobalNavigation } from '@/components/layout/GlobalNavigation';
 import { useBillingStore } from '@/store/billingStore';
@@ -206,18 +207,21 @@ export default function FullScreenBillingPage() {
                 const sessionKey = activeDraft?.localSessionId || activeDraftId;
                 return (
                     <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-hidden">
-                        {/* Left Area: Context & Workspace */}
+                        {/* Left Area: Context, Workspace & Docked Bottom Checkout */}
                         <div className="flex-1 w-full flex flex-col min-w-0 min-h-0">
                             {/* V3 Header Strip (Context Band) */}
                             {activeDraftId && <BillingHeaderStrip key={`header-${sessionKey}`} customerRef={customerRef} doctorRef={doctorRef} medicineSearchRef={searchRef} />}
                             
                             {/* Invoice Table Workspace */}
                             {activeDraftId && <MainInvoiceWorkspace key={`workspace-${sessionKey}`} searchRef={searchRef} />}
+
+                            {/* Docked Bottom Checkout & Amount Breakdown */}
+                            {activeDraftId && <BottomCheckoutBar key={`checkout-${sessionKey}`} />}
                         </div>
 
-                        {/* Right Area: Payment Dock */}
-                        <div className="w-full lg:w-[360px] xl:w-[400px] shrink-0 border-t-0 lg:border-l">
-                            {activeDraftId && <RightBillingRail key={`rail-${sessionKey}`} />}
+                        {/* Right Area: Customer Order History */}
+                        <div className="hidden lg:block lg:w-[360px] xl:w-[420px] 2xl:w-[440px] shrink-0 min-h-0">
+                            {activeDraftId && <CustomerHistoryRail key={`history-${sessionKey}`} />}
                         </div>
                     </div>
                 );

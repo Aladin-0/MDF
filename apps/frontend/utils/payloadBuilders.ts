@@ -243,14 +243,14 @@ export function buildPurchasePayload(
         purchaseType:     formState.purchaseType,
         invoiceNo:        formState.invoiceNo,
         invoiceDate:      invoiceDate,
-        dueDate:          formState.purchaseType === 'credit' ? formState.dueDate : undefined,
+        dueDate:          formState.purchaseType === 'credit' && formState.dueDate ? formState.dueDate : undefined,
         purchaseOrderRef: formState.purchaseOrderRef,
         godown:           formState.godown,
-        freight:          formState.freight || 0,
+        freight:          Number.isFinite(Number(formState.freight)) ? Number(formState.freight) : 0,
         notes:            formState.notes,
         subtotal:         parseFloat(goodsValue.toFixed(2)),
         discountAmount:   parseFloat((totalTradeDisc + totalCashDisc).toFixed(2)),
-        invoiceDiscount:  parseFloat((Number(formState.invoiceDiscount) || 0).toFixed(2)),
+        invoiceDiscount:  parseFloat((Number.isFinite(Number(formState.invoiceDiscount)) ? Number(formState.invoiceDiscount) : 0).toFixed(2)),
         taxableAmount:    parseFloat(taxableValue.toFixed(2)),
         gstAmount:        parseFloat(totalGST.toFixed(2)),
         cessAmount:       parseFloat(totalCess.toFixed(2)),
@@ -265,7 +265,7 @@ export function buildPurchasePayload(
             const base       = it.qty * it.purchaseRate * (1 - it.discountPct / 100) * (1 - it.cashDiscountPct / 100);
             
             const preInvoiceDiscountBaseTotal = goodsValue - totalTradeDisc - totalCashDisc;
-            const invoiceDiscount = formState.invoiceDiscount || 0;
+            const invoiceDiscount = Number.isFinite(Number(formState.invoiceDiscount)) ? Number(formState.invoiceDiscount) : 0;
             const invoiceDiscountPct = preInvoiceDiscountBaseTotal > 0 ? (invoiceDiscount / preInvoiceDiscountBaseTotal) : 0;
             
             const baseAfterInvoiceDisc = base * (1 - invoiceDiscountPct);

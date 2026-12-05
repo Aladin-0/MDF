@@ -14,7 +14,7 @@ export const A4_RETAIL_COLUMNS: Column[] = [
 
 export const A4_WHOLESALE_COLUMNS: Column[] = [
     col('sn', 'SN', 1, '4%'), col('productName', 'Item Name & Details', 2, '22%'), col('hsn', 'HSN', 3, '6%'), col('batch', 'Batch', 4, '8%'),
-    col('exp', 'Exp', 5, '6%'), col('b_qty', 'B-Qty', 6, '5%'), col('f_qty', 'F-Qty', 7, '5%'), col('mrp', 'MRP', 8, '7%'), col('ptr', 'PTR', 9, '7%'),
+    col('exp', 'Exp', 5, '6%'), col('b_qty', 'B-Qty', 6, '5%'), col('f_qty', 'F-Qty', 7, '5%'), col('mrp', 'MRP', 8, '7%'), col('ptr', 'Rate', 9, '7%'),
     col('disc', 'Disc', 10, '5%'), col('gst', 'GST', 11, '5%'), col('taxable', 'Taxable', 12, '8%'), col('amount', 'Amount(₹)', 13, '12%'),
 ];
 

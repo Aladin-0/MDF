@@ -8,7 +8,14 @@ import { ModalShell, ModalSection } from '@/components/shared/ModalShell';
 import { api } from '@/lib/api';
 import { apiErrorMessage } from '@/lib/apiError';
 import { cn } from '@/lib/utils';
-import type { Ledger } from '@/types';
+import type { FamilyMember, Ledger } from '@/types';
+
+interface ExistingCustomerMatch {
+    id: string;
+    name: string;
+    phone: string;
+    ledgerId: string | null;
+}
 
 interface Props {
     open: boolean;
@@ -16,7 +23,7 @@ interface Props {
     outletId: string;
     /** What the cashier had typed in the customer search; a 10-digit number pre-fills the mobile, anything else the first name. */
     initialQuery?: string;
-    onCreated: (ledger: Ledger) => void;
+    onCreated: (ledger: Ledger, patient?: FamilyMember | null) => void;
 }
 
 /** Billing: Add New Customer. A customer with a mobile number unlocks order history, WhatsApp invoices and payment reminders. */
@@ -31,13 +38,14 @@ export function NewCustomerModal({ open, onClose, outletId, initialQuery = '', o
     const [discount, setDiscount] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [existingMatch, setExistingMatch] = useState<ExistingCustomerMatch | null>(null);
 
     useEffect(() => {
         if (!open) return;
         const q = initialQuery.trim();
         setPhone(/^\d{10}$/.test(q) ? q : '');
         setFirst(q && !/^\d+$/.test(q) ? q : '');
-        setLast(''); setEmail(''); setAddress(''); setCity(''); setPincode(''); setDiscount(''); setError(null);
+        setLast(''); setEmail(''); setAddress(''); setCity(''); setPincode(''); setDiscount(''); setError(null); setExistingMatch(null);
     }, [open, initialQuery]);
 
     const phoneOk = /^[6-9]\d{9}$/.test(phone);
@@ -47,6 +55,7 @@ export function NewCustomerModal({ open, onClose, outletId, initialQuery = '', o
         if (!canSave) return;
         setBusy(true);
         setError(null);
+        setExistingMatch(null);
         try {
             const res = await api.post('/customers/', {
                 outletId,
@@ -62,6 +71,61 @@ export function NewCustomerModal({ open, onClose, outletId, initialQuery = '', o
                 currentBalance: 0, phone: d.phone, address: d.address ?? '', gstin: d.gstin ?? '', linkedCustomerId: d.id, creditLimit: d.creditLimit ?? 0,
                 isFamilyAccount: false, familyMembers: [],
             } as unknown as Ledger);
+            onClose();
+        } catch (err: any) {
+            const existing = err?.response?.data?.existingCustomer as ExistingCustomerMatch | undefined;
+            if (existing?.id) {
+                setExistingMatch(existing);
+            }
+            setError(apiErrorMessage(err));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const addUnderExisting = async () => {
+        if (!existingMatch || !first.trim() || busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+            const fullName = [first.trim(), last.trim()].filter(Boolean).join(' ');
+            const res = await api.post('/customers/', {
+                outletId,
+                name: fullName,
+                accountHolderId: existingMatch.id,
+            });
+            const d = res.data;
+            const member: FamilyMember = {
+                id: d.id,
+                name: d.name,
+                relationship: d.relationship,
+                gender: d.gender,
+                age: d.age,
+                phone: d.phone,
+            };
+            const ownerMember: FamilyMember = {
+                id: existingMatch.id,
+                name: existingMatch.name,
+                phone: existingMatch.phone,
+                isAccountHolder: true,
+            };
+            onCreated({
+                id: existingMatch.ledgerId || d.ledgerId,
+                name: `${existingMatch.name} (${existingMatch.phone})`,
+                groupId: '',
+                groupName: 'Sundry Debtors',
+                nature: 'asset',
+                openingBalance: 0,
+                balanceType: 'Dr',
+                currentBalance: 0,
+                phone: existingMatch.phone,
+                address: '',
+                gstin: '',
+                linkedCustomerId: existingMatch.id,
+                creditLimit: 0,
+                isFamilyAccount: true,
+                familyMembers: [ownerMember, member],
+            } as unknown as Ledger, member);
             onClose();
         } catch (err) {
             setError(apiErrorMessage(err));
@@ -123,7 +187,24 @@ export function NewCustomerModal({ open, onClose, outletId, initialQuery = '', o
                 </ModalSection>
 
                 <p className="text-xs text-muted-foreground">With a mobile number you get order history, WhatsApp invoice sharing and payment reminders.</p>
-                {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+                {existingMatch && (
+                    <div className="rounded-md border border-blue-200 bg-blue-50 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <p className="text-xs text-blue-900">
+                            <span className="font-semibold">{existingMatch.phone}</span> is already registered to{' '}
+                            <span className="font-semibold">{existingMatch.name}</span>.
+                        </p>
+                        <Button
+                            type="button"
+                            size="sm"
+                            disabled={busy || !first.trim()}
+                            onClick={addUnderExisting}
+                            className="shrink-0"
+                        >
+                            Add {[first.trim(), last.trim()].filter(Boolean).join(' ') || 'patient'} under this number
+                        </Button>
+                    </div>
+                )}
+                {error && !existingMatch && <p role="alert" className="text-sm text-red-600">{error}</p>}
                 <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
             </form>
         </ModalShell>

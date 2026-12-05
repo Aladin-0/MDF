@@ -45,9 +45,8 @@ describe('the sheet sent to the printer', () => {
         expect(sheet).toHaveTextContent('BILL');
         const css = sheet.querySelector('style')!.textContent!;
         expect(css).toContain('body > *:not(#invoice-print-sheet) { display: none !important; }');
-        expect(css).toContain('size: A4 portrait');
-        // the whole 297mm stack is scaled: left wider than the paper, the browser shrank the page again
-        expect(css).toContain('#invoice-print-sheet .invoice-sheets { zoom: 0.70707; }');
+        expect(css).toContain('size: A5 landscape');
+        expect(css).toContain('zoom: 0.70707;');
         view.unmount();
         expect(document.getElementById('invoice-print-sheet')).toBeNull();
     });

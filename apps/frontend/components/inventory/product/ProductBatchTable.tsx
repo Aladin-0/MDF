@@ -57,15 +57,16 @@ export function ProductBatchTable({ product, metrics, onAdjust, onEdit, onSaveBa
     return (
         <section aria-labelledby="batches-title" className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <div className="flex items-baseline gap-2">
+                <div className="flex flex-wrap items-baseline gap-2">
                     <h2 id="batches-title" className="text-base font-semibold">Batches</h2>
                     <span className="text-sm text-muted-foreground tabular-nums">{product.batches.length}</span>
+                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Live Inventory · This Outlet</span>
                     <span className="hidden text-xs text-muted-foreground sm:inline">· FEFO: earliest expiry is sold first</span>
                 </div>
                 {onSaveBatch && product.batches.length > 0 && (
                     <PermissionGate permission="edit_inventory">
                         <Button type="button" variant="outline" size="sm" onClick={() => setGridOpen(true)}>
-                            <Table2 aria-hidden="true" /> Edit all batches
+                            <Table2 aria-hidden="true" /> Edit Live Batches
                         </Button>
                     </PermissionGate>
                 )}

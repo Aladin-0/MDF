@@ -66,7 +66,7 @@ export const schema = z.object({
     partyLedgerId: z.string().min(1, 'Select the party (distributor)'),
     purchaseType: z.enum(['credit', 'cash']),
     invoiceNo: z.string().min(1, 'Enter the invoice number'),
-    invoiceDate: z.string(),
+    invoiceDate: z.string().min(1, 'Enter the invoice date').refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v), 'Enter a valid invoice date (YYYY-MM-DD)'),
     dueDate: z.string().optional(),
     purchaseOrderRef: z.string().optional(),
     godown: z.string().optional(),

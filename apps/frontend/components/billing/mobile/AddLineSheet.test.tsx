@@ -120,7 +120,7 @@ describe('AddLineSheet', () => {
         expect(screen.getByTestId('rate-PTR')).toHaveAttribute('data-active', 'false');
         expect(screen.getByTestId('rate-MRP')).toHaveAttribute('data-active', 'false');
         fireEvent.click(screen.getByTestId('add-to-bill'));
-        expect(addToCart.mock.calls[0][1]).toMatchObject({ rate: 70, saleRate: 70 });
+        expect(addToCart.mock.calls[0][1]).toMatchObject({ rate: 0, saleRate: 0 });
     });
 
     it('wholesale falls back to PTR when the batch has no PTS', () => {

@@ -242,14 +242,14 @@ describe('Product detail page', () => {
         renderPage();
         await screen.findByRole('table');
         expect(mockEditorMounts).toBe(0);
-        await userEvent.click(screen.getByRole('button', { name: /edit product/i }));
+        await userEvent.click(screen.getByRole('button', { name: /edit master/i }));
         await screen.findByRole('dialog', { name: 'edit product stub' });
         expect(mockEditorMounts).toBeGreaterThan(0);
     });
 
     it('Edit Product in the header opens the product editor', async () => {
         renderPage();
-        await userEvent.click(await screen.findByRole('button', { name: /edit product/i }));
+        await userEvent.click(await screen.findByRole('button', { name: /edit master/i }));
         expect(await screen.findByRole('dialog', { name: 'edit product stub' })).toHaveTextContent('EDIT PRODUCT *1CERELAC-RICE 300GM');
     });
 

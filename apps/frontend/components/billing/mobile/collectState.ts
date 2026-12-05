@@ -57,10 +57,9 @@ export function countLossLines(draft: DraftBill | null | undefined, landingCostI
     return draft.cart.filter((item) => calculateLineMargin(item, pct, type, landingCostIncludeGst).isLossSale).length;
 }
 
-/** Wholesale credit limit rule, copied from the desktop rail (`isCreditBlocked`). */
-export function isCreditLimitExceeded(draft: DraftBill | null | undefined, grandTotal: number): boolean {
-    if (!draft || draft.saleType !== 'WHOLESALE' || !draft.customer) return false;
-    return (draft.customer.outstanding || 0) + grandTotal > (draft.customer.creditLimit || 0);
+/** Credit limit never blocks billing. */
+export function isCreditLimitExceeded(_draft: DraftBill | null | undefined, _grandTotal: number): boolean {
+    return false;
 }
 
 /**

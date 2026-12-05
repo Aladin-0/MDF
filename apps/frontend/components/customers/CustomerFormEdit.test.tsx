@@ -31,6 +31,7 @@ describe('Editing a customer', () => {
         const onSaved = jest.fn();
         const onClose = jest.fn();
         wrap(<CustomerForm open onClose={onClose} customer={customer()} onSaved={onSaved} />);
+        fireEvent.click(screen.getByRole('button', { name: /business \/ wholesale/i }));
         fireEvent.change(screen.getByPlaceholderText('27AABCA1234A1Z5'), { target: { value: '27AABCA1234A1Z5' } });
         save();
 

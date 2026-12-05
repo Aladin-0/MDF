@@ -79,7 +79,7 @@ export function RightBillingRail() {
 
     const isInterstate = isInterstateBill(outlet, activeDraft?.customer, activeDraft?.customerLedger);
 
-    const isCreditBlocked = activeDraft?.saleType === 'WHOLESALE' && activeDraft?.customer && ((activeDraft.customer.outstanding || 0) + totals.grandTotal > (activeDraft.customer.creditLimit || 0));
+    const isCreditBlocked = false;
 
     const [pctDraft, setPctDraft] = useState<string>('');
     const [amtDraft, setAmtDraft] = useState<string>('');

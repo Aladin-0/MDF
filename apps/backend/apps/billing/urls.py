@@ -16,6 +16,7 @@ from apps.billing.views import (
     SendReminderView,
     NextInvoiceNumberView,
     SaleInvoiceSearchView,
+    LastRatesView,
     SaleModificationOptionsView,
     SaleReviseView,
     SaleRevisionListView,
@@ -43,15 +44,20 @@ class SalesView(MethodPermissionMixin, SaleListView, SaleCreateView):
     def post(self, request, *args, **kwargs):
         return SaleCreateView.post(self, request, *args, **kwargs)
 
+from apps.billing.pdf_views import SalePdfView, QuotationPdfView, SalesReturnPdfView, PurchaseReturnPdfView
+
 urlpatterns = [
     path('invoice-number/', NextInvoiceNumberView.as_view(), name='invoice-number'),
     # Invoice search (must be before generic sales/<uuid>/)
     path('sales/invoices/search/', SaleInvoiceSearchView.as_view(), name='sale-invoice-search'),
+    path('sales/last-rates/', LastRatesView.as_view(), name='sale-last-rates'),
     # Sales returns (specific paths before generic sales/)
+    path('sales/returns/<uuid:pk>/pdf/', SalesReturnPdfView.as_view(), name='sales-return-pdf'),
     path('sales/returns/<uuid:pk>/print/', SalesReturnPrintView.as_view(), name='sales-return-print'),
     path('sales/returns/<uuid:pk>/', SalesReturnDetailView.as_view(), name='sales-return-detail'),
     path('sales/returns/', SalesReturnListView.as_view(), name='sales-return-list'),
     path('sales/return/', CreateSalesReturnView.as_view(), name='sales-return-create'),
+    path('sales/<uuid:sale_id>/pdf/', SalePdfView.as_view(), name='sale-pdf'),
     path('sales/<uuid:sale_id>/print/', SalePrintView.as_view(), name='sale-print'),
     path('sales/<uuid:sale_id>/items/', SaleItemsView.as_view(), name='sale-items'),
     path('sales/<uuid:sale_id>/', SaleDetailView.as_view(), name='sale-detail'),
@@ -80,6 +86,8 @@ urlpatterns = [
     path('dashboard/daily/', DashboardDailyView.as_view(), name='dashboard-daily'),
     # Quotations
     path('quotations/', QuotationListCreateView.as_view(), name='quotation-list-create'),
+    path('quotations/<uuid:pk>/pdf/', QuotationPdfView.as_view(), name='quotation-pdf'),
     path('quotations/<uuid:pk>/', QuotationDetailView.as_view(), name='quotation-detail'),
+    path('purchase-returns/<uuid:pk>/pdf/', PurchaseReturnPdfView.as_view(), name='purchase-return-pdf'),
     path('quotations/<uuid:pk>/convert/', QuotationConvertView.as_view(), name='quotation-convert'),
 ]

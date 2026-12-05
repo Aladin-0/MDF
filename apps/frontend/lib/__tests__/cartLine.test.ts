@@ -14,7 +14,7 @@ const product = (over: any = {}): any => ({
 function oldInline(p: any, b: any, s: number, l: number, dPct: number, saleType: string) {
     const eff = (b.packType === 'strip' && b.packSize > 1) ? l : 0;
     const frac = s + eff / b.packSize;
-    const rate = saleType === 'WHOLESALE' ? (b.pts || b.ptr || b.mrp) : b.mrp;
+    const rate = saleType === 'WHOLESALE' ? 0 : b.mrp;
     const disc = rate * (1 - dPct / 100);
     const total = disc * frac * (saleType === 'WHOLESALE' ? 1 + p.gstRate / 100 : 1);
     const taxable = total / (1 + p.gstRate / 100);
@@ -75,10 +75,10 @@ describe('quickAddLine', () => {
 });
 
 describe('defaultRateFor', () => {
-    it('retail is MRP; wholesale is PTS, then PTR, then MRP', () => {
+    it('retail is MRP; wholesale starts blank (0) so user enters any rate', () => {
         expect(defaultRateFor(batch(), 'RETAIL')).toBe(100);
-        expect(defaultRateFor(batch(), 'WHOLESALE')).toBe(70);
-        expect(defaultRateFor(batch({ pts: 0 }), 'WHOLESALE')).toBe(80);
-        expect(defaultRateFor(batch({ pts: 0, ptr: 0 }), 'WHOLESALE')).toBe(100);
+        expect(defaultRateFor(batch(), 'WHOLESALE')).toBe(0);
+        expect(defaultRateFor(batch({ pts: 0 }), 'WHOLESALE')).toBe(0);
+        expect(defaultRateFor(batch({ pts: 0, ptr: 0 }), 'WHOLESALE')).toBe(0);
     });
 });

@@ -68,11 +68,9 @@ describe('getCollectState disabledReason', () => {
         expect(run(draft({ payment: { method: 'credit' } }), { isCreditInvalid: true }).disabledReason).toBe('Customer needed for credit');
         expect(run(draft({ payment: { method: 'split' } }), { isSplitCreditInvalid: true }).disabledReason).toBe('Customer needed for credit');
     });
-    it('wholesale credit limit exceeded', () => {
+    it('wholesale credit limit does not block billing', () => {
         const d = draft({ saleType: 'WHOLESALE', payment: { method: 'credit' }, customer: customer({ outstanding: 4500, creditLimit: 5000 }) });
-        expect(run(d).disabledReason).toBe('Credit limit exceeded for this customer');
-        const fine = draft({ saleType: 'WHOLESALE', payment: { method: 'credit' }, customer: customer({ outstanding: 100, creditLimit: 5000 }) });
-        expect(run(fine).disabledReason).toBeNull();
+        expect(run(d).disabledReason).toBeNull();
     });
     it('the limit is a wholesale rule: retail credit over the limit is not blocked here', () => {
         const d = draft({ payment: { method: 'credit' }, customer: customer({ outstanding: 4500, creditLimit: 5000 }) });
@@ -99,7 +97,7 @@ describe('getCollectState disabledReason', () => {
         expect(run(draft({ cart: [] }), all).disabledReason).toBe('Add items to the bill');
         expect(run(d, all).disabledReason).toMatch(/Schedule H/);
         expect(run(d, { ...all, isScheduleHValid: true }).disabledReason).toBe('Customer needed for credit');
-        expect(run(d, { ...all, isScheduleHValid: true, isCreditInvalid: false }).disabledReason).toBe('Credit limit exceeded for this customer');
+        expect(run(d, { ...all, isScheduleHValid: true, isCreditInvalid: false }).disabledReason).toMatch(/Below cost/);
         expect(run(draft({ cart: [{ loss: true }], payment: { method: 'split' } }), { isLossSale: true, isSplitInvalid: true }).disabledReason).toMatch(/Below cost/);
     });
     it('a quotation ignores payment-only problems but not Schedule H or loss', () => {

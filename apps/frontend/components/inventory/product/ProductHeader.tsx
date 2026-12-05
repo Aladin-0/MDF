@@ -73,8 +73,8 @@ export function ProductHeader({ product, isLow, level, refreshing, onRefresh, on
                         <RefreshCw className={refreshing ? 'animate-spin motion-reduce:animate-none' : undefined} aria-hidden="true" /> Refresh
                     </Button>
                     <PermissionGate permission="edit_inventory">
-                        <Button type="button" variant="outline" size="sm" onClick={onEdit}>
-                            <Pencil aria-hidden="true" /> Edit Product
+                        <Button type="button" variant="outline" size="sm" onClick={onEdit} aria-label="Edit Master Product Info" title="Edit Master Product (shared across all outlets)">
+                            <Pencil aria-hidden="true" /> Edit Master Info
                         </Button>
                     </PermissionGate>
                     <PermissionGate permission="create_purchases">

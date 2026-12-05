@@ -334,26 +334,26 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
             const frame = root?.querySelector<HTMLElement>('[data-invoice-frame]');
             const part = (name: string) => frame?.querySelector<HTMLElement>(`[data-part="${name}"]`)?.offsetHeight ?? 0;
             const rows = Array.from(frame?.querySelectorAll<HTMLElement>('tr[data-line]') ?? []).map((r) => r.offsetHeight);
-            const room = (frame?.clientHeight ?? 0) - part('header') - (frame?.querySelector<HTMLElement>('.pdf-table thead')?.offsetHeight ?? 0) - 2;
-            const full = room - CONTINUED_STRIP_PX, last = room - part('footer');
+            const room = (frame?.clientHeight ?? 0) - part('header') - (frame?.querySelector<HTMLElement>('.pdf-table thead')?.offsetHeight ?? 0) - 4;
+            const full = Math.max(0, room - CONTINUED_STRIP_PX);
+            const last = Math.max(0, room - part('footer'));
             setLayout({ key: layoutKey, rows, full, last, spare: 0, pages: paginateRows(rows, full, last) });
             return;
         }
-        // Check what was drawn (browsers round row heights differently): a sheet whose lines do not fit keeps that much
-        // more room free, and the bill is split again.
+        // Only re-paginate if actual item rows overflow the body container; never collapse below a single row height.
         const over = Math.max(0, ...Array.from(root?.querySelectorAll<HTMLElement>('table.pdf-table') ?? [])
             .map((table) => table.offsetHeight - (table.parentElement?.clientHeight ?? 0)));
         const spare = layout!.spare + over + 1;
-        if (over > 0 && layout!.full > spare) {
+        if (over > 2 && layout!.full - spare >= 40 && layout!.last - spare >= 40) {
             setLayout({ ...layout!, spare, pages: paginateRows(layout!.rows, layout!.full - spare, layout!.last - spare) });
         }
-    });
+    }, [layoutKey, measured, layout]);
 
     const renderSheet = ([from, to]: [number, number], page: number) => {
         const isLast = page === pages.length - 1;
         return (
-            <div key={page} className="invoice-sheet bg-white" style={{ width: '297mm', height: '209mm', padding: '6.5mm 10mm', boxSizing: 'border-box', overflow: 'hidden', breakAfter: isLast ? 'auto' : 'page', pageBreakAfter: isLast ? 'auto' : 'always' }}>
-            <div data-invoice-frame className={`flex flex-col relative bg-white border-[2px] border-gray-900`} style={{ width: '277mm', height: '196mm' }}>
+            <div key={page} className="invoice-sheet bg-white" style={{ width: '297mm', height: '208mm', padding: '6mm 8mm', boxSizing: 'border-box', overflow: 'hidden', breakAfter: isLast ? 'auto' : 'page', pageBreakAfter: isLast ? 'auto' : 'always' }}>
+            <div data-invoice-frame className={`flex flex-col relative bg-white border-[2px] border-gray-900`} style={{ width: '281mm', height: '196mm' }}>
                 {/* Horizontal Header: 3 Columns */}
                 <div data-part="header" className={`flex flex-shrink-0 border-b-[2px] border-gray-900 items-stretch`}>
                     
@@ -410,12 +410,12 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                             <div className="flex justify-between items-start">
                                 <div className="w-1/2 pr-1">
                                     <p className="text-gray-500 uppercase leading-none text-[0.62rem]">Patient</p>
-                                    <p className="font-bold text-gray-900 leading-tight truncate text-[0.92rem] uppercase">{customerName}</p>
-                                    <p className="text-gray-700 leading-tight text-[0.72rem] truncate">{customerPhone}</p>
+                                    <p className="font-bold text-gray-900 leading-tight break-words text-[0.92rem] uppercase">{customerName}</p>
+                                    <p className="text-gray-700 leading-tight break-words text-[0.72rem]">{customerPhone}</p>
                                 </div>
                                 <div className="w-1/2 pl-1 border-l border-gray-200">
                                     <p className="text-gray-500 uppercase leading-none text-[0.62rem]">Doctor</p>
-                                    <p className="font-bold text-gray-900 leading-tight truncate text-[0.92rem] uppercase">{(invoice as any).doctorName || 'Self'}</p>
+                                    <p className="font-bold text-gray-900 leading-tight break-words text-[0.92rem] uppercase">{(invoice as any).doctorName || 'Self'}</p>
                                 </div>
                             </div>
                         )}
@@ -449,15 +449,28 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                     </div>
                 </div>
 
-                {/* The lines: in the normal flow, stretched to the foot of the sheet so the column rules reach it */}
-                <div className="flex-grow flex flex-col bg-white min-h-0"> 
-                        <table className="w-full flex-grow text-left pdf-table table-fixed" style={{ borderCollapse: 'collapse', fontSize: isWholesale ? '0.78rem' : '0.85rem' }}>
+                {/* The lines: full-height bold column dividers via background grid so table.offsetHeight stays true to actual rows */}
+                <div className="flex-grow flex flex-col bg-white min-h-0 overflow-hidden relative">
+                        <table aria-hidden="true" className="w-full h-full table-fixed pointer-events-none absolute inset-0 z-0" style={{ borderCollapse: 'collapse' }}>
+                            <tbody>
+                                <tr>
+                                    {sortedColumns.map((col, idx) => (
+                                        <td
+                                            key={`bg-${col.id}`}
+                                            className={idx === sortedColumns.length - 1 ? 'border-r-0' : 'border-r-[1.5px] border-gray-800'}
+                                            style={{ width: col.width }}
+                                        />
+                                    ))}
+                                </tr>
+                            </tbody>
+                        </table>
+                        <table className="w-full text-left pdf-table table-fixed relative z-10" style={{ borderCollapse: 'collapse', fontSize: isWholesale ? '0.78rem' : '0.85rem' }}>
                             <thead>
                                 <tr>
                                     {sortedColumns.map((col, idx) => (
                                         <th 
                                             key={col.id} 
-                                            className={`py-1 px-1.5 text-[0.72rem] font-bold text-gray-800 uppercase tracking-wide border-b-[2px] border-gray-900 ${col.id === 'batch' ? 'break-words whitespace-normal max-w-[80px]' : ''} ${idx === sortedColumns.length - 1 ? 'border-r-0' : 'border-r border-gray-300'} ${['mrp', 'ptr', 'pts', 'amount', 'taxable'].includes(col.id) ? 'text-right' : ['sn', 'qty', 'b_qty', 'f_qty', 'disc', 'gst', 'exp', 'hsn'].includes(col.id) ? 'text-center' : 'text-left'}`}
+                                            className={`py-1 px-1.5 text-[0.72rem] font-bold text-gray-800 uppercase tracking-wide border-b-[2px] border-gray-900 ${col.id === 'batch' ? 'break-words whitespace-normal max-w-[80px]' : ''} ${idx === sortedColumns.length - 1 ? 'border-r-0' : 'border-r-[1.5px] border-gray-800'} ${['mrp', 'ptr', 'pts', 'amount', 'taxable'].includes(col.id) ? 'text-right' : ['sn', 'qty', 'b_qty', 'f_qty', 'disc', 'gst', 'exp', 'hsn'].includes(col.id) ? 'text-center' : 'text-left'}`}
                                             style={{ width: col.width }}
                                         >
                                             {col.label}
@@ -471,22 +484,13 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                                         {sortedColumns.map((col, cIdx) => (
                                             <td 
                                                 key={col.id} 
-                                                className={`py-1 px-1.5 leading-tight ${col.id === 'batch' ? 'break-words whitespace-normal max-w-[80px]' : ''} ${cIdx === sortedColumns.length - 1 ? 'border-r-0' : 'border-r border-gray-300'} ${['mrp', 'ptr', 'pts', 'amount', 'taxable'].includes(col.id) ? 'text-right' : ['sn', 'qty', 'b_qty', 'f_qty', 'disc', 'gst', 'exp', 'hsn'].includes(col.id) ? 'text-center' : 'text-left'}`}
+                                                className={`py-1 px-1.5 leading-tight ${col.id === 'batch' ? 'break-words whitespace-normal max-w-[80px]' : ''} ${cIdx === sortedColumns.length - 1 ? 'border-r-0' : 'border-r-[1.5px] border-gray-800'} ${['mrp', 'ptr', 'pts', 'amount', 'taxable'].includes(col.id) ? 'text-right' : ['sn', 'qty', 'b_qty', 'f_qty', 'disc', 'gst', 'exp', 'hsn'].includes(col.id) ? 'text-center' : 'text-left'}`}
                                             >
                                                 {renderCell(item, col.id, idx)}
                                             </td>
                                         ))}
                                     </tr>
                                 ); })}
-                                {/* Empty Spacer Row (expands to fill vertical space with columns all the way to bottom) */}
-                                <tr style={{ height: '100%' }} className="break-inside-avoid">
-                                    {sortedColumns.map((col, cIdx) => (
-                                        <td 
-                                            key={`spacer-${col.id}`} 
-                                            className={`${cIdx === sortedColumns.length - 1 ? 'border-r-0' : 'border-r border-gray-300'}`}
-                                        />
-                                    ))}
-                                </tr>
                             </tbody>
                         </table>
                 </div>
@@ -496,16 +500,16 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                     Page {page + 1} of {pages.length} • continued on the next page
                 </div>
                 ) : (
-                <div data-part="footer" className="flex-shrink-0">
+                <div data-part="footer" className="flex-shrink-0 relative z-10 bg-white">
                 <div className="flex border-t-[2px] border-gray-900 bg-white items-stretch">
                     
                     {/* Left Block (72%) */}
                     <div className="w-[72%] flex flex-col border-r-[2px] border-gray-900">
                         
-                        <div className="flex flex-grow items-stretch border-b border-gray-300">
+                        <div className="flex flex-grow items-stretch border-b-[1.5px] border-gray-700">
                             
                             {/* Terms & Bank */}
-                            <div className={`${isWholesale ? 'w-[50%]' : 'w-[45%]'} p-1.5 border-r border-gray-300 flex flex-col justify-between`}>
+                            <div className={`${isWholesale ? 'w-[50%]' : 'w-[45%]'} p-1.5 border-r-[1.5px] border-gray-700 flex flex-col justify-between`}>
                                 {isWholesale ? (
                                     <>
                                         {bankDetails && (
@@ -615,7 +619,7 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                     {/* Right Block: Totals & Signature (28%) */}
                     <div className="w-[28%] flex flex-col bg-white">
                         
-                        <div className="bg-gray-100 flex flex-col border-b border-gray-300">
+                        <div className="bg-gray-100 flex flex-col border-b-[1.5px] border-gray-700">
                             <div className="p-1.5 space-y-1" data-testid="invoice-totals">
                                 {isWholesale ? (
                                 <>
@@ -670,7 +674,7 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
                             <div className="font-bold text-gray-800 text-center absolute top-1.5 w-full leading-tight text-[0.62rem]">For {storeName}</div>
                             <div className="w-4/5 border-t border-gray-400 mt-6 pt-0.5 flex flex-col items-center">
                                 <span className="text-gray-500 uppercase tracking-wide font-medium text-[0.45rem]">Billed By</span>
-                                <span className="font-bold text-gray-800 uppercase text-[0.55rem] truncate w-full text-center">
+                                <span className="font-bold text-gray-800 uppercase text-[0.55rem] break-words w-full text-center">
                                     {billedByName}
                                 </span>
                             </div>
@@ -693,7 +697,7 @@ export const ManavataA4Invoice = forwardRef<HTMLDivElement, InvoicePreviewProps>
 
     return (
         <div ref={(node) => { sheetsRef.current = node; if (typeof ref === 'function') ref(node); else if (ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node; }}
-            className="invoice-sheets mx-auto bg-white font-sans" style={{ width: '297mm', fontFamily: 'Inter, Arial, sans-serif' }}>
+            className="invoice-sheets mx-auto bg-white font-sans" style={{ width: '297mm', fontFamily: 'Inter, Arial, RupeeFallback, sans-serif' }}>
             {pages.map(renderSheet)}
         </div>
     );

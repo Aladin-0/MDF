@@ -178,7 +178,7 @@ describe('New Purchase grid: every cell has a name', () => {
 
     it('each box in a row says what it is and which medicine (the column header alone is not announced for an input)', async () => {
         await restoreWith([draftItem(), draftItem({ productName: 'LOSAR' })]);
-        for (const name of ['HSN', 'Batch', 'Expiry (MM/YYYY)', 'Pkg (units per pack)', 'Qty (packs)', 'Free (packs)', 'MRP', 'Rate (purchase rate)', 'GST%', 'PTR', 'PTS', 'Disc% (discount)']) {
+        for (const name of ['HSN', 'Batch', 'Expiry (MM/YYYY)', 'Pkg (units per pack)', 'Qty (packs)', 'Free (packs)', 'MRP', 'Rate (purchase rate)', 'GST%', 'Disc% (discount)']) {
             expect(screen.getByLabelText(`${name}, medicine 1`)).toBeInTheDocument();
             expect(screen.getByLabelText(`${name}, medicine 2`)).toBeInTheDocument();
         }
@@ -187,7 +187,7 @@ describe('New Purchase grid: every cell has a name', () => {
     it('no input in the table is nameless, and none of them offers autofill; the codes have no spell-check squiggle', async () => {
         await restoreWith([draftItem()]);
         const inputs = Array.from(document.querySelectorAll('table[aria-label="Purchase items"] input')) as HTMLInputElement[];
-        expect(inputs.length).toBeGreaterThan(10);
+        expect(inputs.length).toBe(10);
         for (const i of inputs) { expect(i.getAttribute('aria-label')).toBeTruthy(); expect(i.getAttribute('autocomplete')).toBe('off'); }
         for (const f of ['batch', 'hsn', 'expiry']) expect(document.querySelector(`[data-field="${f}"]`)).toHaveAttribute('spellcheck', 'false');
     });

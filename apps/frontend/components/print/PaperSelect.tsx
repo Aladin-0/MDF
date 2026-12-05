@@ -4,11 +4,23 @@ import { useSettingsStore } from '@/store/settingsStore';
 import type { InvoicePaper } from '@/types';
 import { INVOICE_PAPERS } from './InvoicePrintSheet';
 
-/** The paper in this computer's printer. Chosen beside the Print button; remembered. */
+export function pdfParamsForPaper(paper: InvoicePaper, outletId?: string | null): string {
+    const parts = [`paper=${encodeURIComponent(paper)}`];
+    if (outletId) {
+        parts.push(`outletId=${encodeURIComponent(outletId)}`);
+    }
+    return parts.join('&');
+}
+
+/** The paper in this computer's printer. Chosen beside Print; remembered. */
 export function useInvoicePaper() {
     const { invoicePaper, setInvoicePaper } = useSettingsStore();
     const value: InvoicePaper = invoicePaper && INVOICE_PAPERS[invoicePaper] ? invoicePaper : 'a4';
-    return { value, ...INVOICE_PAPERS[value], set: setInvoicePaper };
+    return {
+        value,
+        ...INVOICE_PAPERS[value],
+        set: setInvoicePaper,
+    };
 }
 
 export function PaperSelect({ value, onChange }: { value: InvoicePaper; onChange: (paper: InvoicePaper) => void }) {

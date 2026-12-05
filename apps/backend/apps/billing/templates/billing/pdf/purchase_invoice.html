@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "DejaVu Sans", Arial, sans-serif; font-size: 7.5pt; color: #64748b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8.5pt; color: #0f172a; line-height: 1.3; }
+  .doc { border: 1.5px solid #0f172a; }
+  table { width: 100%; border-collapse: collapse; }
+  .hdr { border-bottom: 1.5px solid #0f172a; padding: 8px 10px; background: #f8fafc; }
+  .hdr h1 { margin: 0; font-size: 13pt; text-transform: uppercase; }
+  .muted { color: #475569; font-size: 8pt; }
+  .party-tbl { border-bottom: 1.5px solid #0f172a; }
+  .party-tbl td { width: 50%; padding: 7px 10px; vertical-align: top; }
+  .party-tbl td:first-child { border-right: 1px solid #cbd5e1; }
+  .items th { background: #f1f5f9; border-bottom: 1.5px solid #0f172a; border-right: 1px solid #cbd5e1; padding: 5px; font-size: 7.8pt; text-transform: uppercase; }
+  .items td { border-bottom: 1px solid #e2e8f0; border-right: 1px solid #cbd5e1; padding: 4px 5px; }
+  .items th:last-child, .items td:last-child { border-right: none; }
+  .items thead { display: table-header-group; }
+  .items tr { break-inside: avoid; }
+  .tr { text-align: right; } .tc { text-align: center; } .tl { text-align: left; }
+  .foot { border-top: 1.5px solid #0f172a; break-inside: avoid; }
+  .foot td { vertical-align: top; padding: 8px 10px; }
+  .tot-row { display: flex; justify-content: space-between; margin-bottom: 3px; }
+  .grand { background: #0f172a; color: #fff; padding: 5px 8px; display: flex; justify-content: space-between; font-weight: 700; font-size: 10pt; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <div class="doc">
+    <div class="hdr">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+        <div>
+          <h1>{{ outlet.name }}</h1>
+          <div class="muted">{{ outlet.address }}{% if outlet.city %}, {{ outlet.city }}{% endif %}</div>
+          <div class="muted">{% if outlet.phone %}Ph: {{ outlet.phone }} • {% endif %}{% if outlet.gstin %}GSTIN: {{ outlet.gstin }}{% endif %}{% if outlet.drug_license_no %} • DL: {{ outlet.drug_license_no }}{% endif %}</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="background:#0f172a; color:#fff; padding:3px 10px; font-weight:700; font-size:9.5pt; border-radius:3px;">PURCHASE INVOICE (GRN)</div>
+          <div class="muted" style="margin-top:4px;"><strong>Inv #:</strong> {{ invoice_no }} &nbsp;|&nbsp; <strong>Date:</strong> {{ invoice_date }}</div>
+          {% if due_date %}<div class="muted"><strong>Due:</strong> {{ due_date }} ({{ purchase_type }})</div>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <table class="party-tbl">
+      <tr>
+        <td>
+          <div class="muted" style="text-transform:uppercase; font-weight:700;">Supplier / Distributor</div>
+          <div style="font-weight:700; font-size:10pt;">{{ supplier_name }}</div>
+          <div class="muted">{{ supplier_address }}</div>
+          <div class="muted">Ph: {{ supplier_phone }} &nbsp;|&nbsp; GSTIN: {{ supplier_gstin }}</div>
+        </td>
+        <td>
+          <div class="muted" style="text-transform:uppercase; font-weight:700;">Payment Summary</div>
+          <div class="muted">Type: <strong>{{ purchase_type }}</strong></div>
+          <div class="muted">Paid: <strong>₹{{ amount_paid }}</strong> &nbsp;|&nbsp; Outstanding: <strong>₹{{ outstanding }}</strong></div>
+          {% if notes %}<div class="muted">Note: {{ notes }}</div>{% endif %}
+        </td>
+      </tr>
+    </table>
+
+    <table class="items">
+      <thead>
+        <tr>
+          <th class="tc" style="width:4%;">SN</th>
+          <th class="tl" style="width:28%;">Product</th>
+          <th class="tc" style="width:8%;">HSN</th>
+          <th class="tl" style="width:11%;">Batch</th>
+          <th class="tc" style="width:7%;">Exp</th>
+          <th class="tc" style="width:6%;">Qty</th>
+          <th class="tc" style="width:5%;">Free</th>
+          <th class="tr" style="width:8%;">MRP</th>
+          <th class="tr" style="width:8%;">Rate</th>
+          <th class="tc" style="width:5%;">Disc</th>
+          <th class="tc" style="width:5%;">GST</th>
+          <th class="tr" style="width:10%;">Amount(₹)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="tc">{{ r.sn }}</td>
+          <td class="tl"><strong>{{ r.name }}</strong></td>
+          <td class="tc">{{ r.hsn }}</td>
+          <td class="tl">{{ r.batch }}</td>
+          <td class="tc">{{ r.exp }}</td>
+          <td class="tc">{{ r.qty }}</td>
+          <td class="tc">{{ r.free }}</td>
+          <td class="tr">{{ r.mrp }}</td>
+          <td class="tr">{{ r.rate }}</td>
+          <td class="tc">{{ r.disc }}</td>
+          <td class="tc">{{ r.gst }}</td>
+          <td class="tr"><strong>{{ r.amount }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <table class="foot">
+      <tr>
+        <td style="width:60%; border-right:1px solid #cbd5e1;">
+          <div class="muted" style="font-weight:700; text-transform:uppercase; margin-bottom:4px;">GST Summary</div>
+          <table style="border:1px solid #e2e8f0; margin-bottom:6px;">
+            <thead><tr style="background:#f8fafc;"><th class="tl" style="padding:3px;">Rate</th><th class="tr" style="padding:3px;">Taxable</th><th class="tr" style="padding:3px;">GST</th></tr></thead>
+            <tbody>
+              {% for t in tax_rows %}
+              <tr><td style="padding:3px;">{{ t.rate }}%</td><td class="tr" style="padding:3px;">₹{{ t.taxable }}</td><td class="tr" style="padding:3px;">₹{{ t.gst }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          <div class="muted"><strong>Amount in Words:</strong> {{ amount_in_words }}</div>
+        </td>
+        <td style="width:40%;">
+          <div class="tot-row"><span class="muted">Subtotal</span><span>₹{{ subtotal }}</span></div>
+          <div class="tot-row"><span class="muted">Discount</span><span>-₹{{ discount }}</span></div>
+          <div class="tot-row"><span class="muted">Taxable</span><span>₹{{ taxable }}</span></div>
+          <div class="tot-row"><span class="muted">GST</span><span>+₹{{ gst_amount }}</span></div>
+          <div class="tot-row"><span class="muted">Freight</span><span>₹{{ freight }}</span></div>
+          <div class="tot-row"><span class="muted">Round Off</span><span>₹{{ round_off }}</span></div>
+          <div class="grand"><span>GRAND TOTAL</span><span>₹{{ grand_total }}</span></div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>

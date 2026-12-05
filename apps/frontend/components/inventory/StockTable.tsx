@@ -327,7 +327,7 @@ export function StockTable({ onAdjustClick, onEditClick }: StockTableProps) {
                                                             <Link href={`/dashboard/inventory/${p.id}`} aria-label={`View details of ${p.name}`} title="View details"><Eye aria-hidden="true" /></Link>
                                                         </Button>
                                                         <PermissionGate permission="edit_inventory">
-                                                            <Button type="button" variant="ghost" size="icon" className="h-8 w-8 max-md:h-9 max-md:w-9" onClick={() => onEditClick(p as unknown as MasterProduct)} aria-label={`Edit ${p.name}`} title="Edit product">
+                                                            <Button type="button" variant="ghost" size="icon" className="h-8 w-8 max-md:h-9 max-md:w-9" onClick={() => onEditClick(p as unknown as MasterProduct)} aria-label={`Edit ${p.name}`} title="Edit Master Info (All Outlets)">
                                                                 <Pencil aria-hidden="true" />
                                                             </Button>
                                                         </PermissionGate>
@@ -340,7 +340,7 @@ export function StockTable({ onAdjustClick, onEditClick }: StockTableProps) {
                                                                 disabled={p.batches.length === 0}
                                                                 onClick={() => onAdjustClick(p.batches.find((b) => b.qtyStrips > 0 || b.qtyLoose > 0) ?? p.batches[0], p)}
                                                                 aria-label={`Adjust stock of ${p.name}`}
-                                                                title="Adjust stock"
+                                                                title="Adjust Live Inventory (This Outlet)"
                                                             >
                                                                 <SlidersHorizontal aria-hidden="true" />
                                                             </Button>

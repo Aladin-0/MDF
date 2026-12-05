@@ -174,8 +174,10 @@ export function usePurchaseEntry({ onSuccess, invoiceToEdit }: UsePurchaseEntryO
     });
 
     const watchedPurchaseType = watch('purchaseType');
-    const watchedFreight = watch('freight') ?? 0;
-    const watchedInvoiceDiscount = watch('invoiceDiscount') ?? 0;
+    const rawFreight = Number(watch('freight'));
+    const watchedFreight = Number.isFinite(rawFreight) ? rawFreight : 0;
+    const rawInvoiceDiscount = Number(watch('invoiceDiscount'));
+    const watchedInvoiceDiscount = Number.isFinite(rawInvoiceDiscount) ? rawInvoiceDiscount : 0;
     const watchedInvoiceNo = watch('invoiceNo');
     const watchedPartyLedgerId = watch('partyLedgerId');
     const watchedInvoiceDate = watch('invoiceDate');
@@ -584,6 +586,8 @@ export function usePurchaseEntry({ onSuccess, invoiceToEdit }: UsePurchaseEntryO
             errMsg = errors.partyLedgerId.message || "Select the party (distributor)";
         } else if (errors.invoiceNo) {
             errMsg = errors.invoiceNo.message || "Enter the invoice number";
+        } else if (errors.invoiceDate) {
+            errMsg = errors.invoiceDate.message || "Enter a valid invoice date";
         } else if (errors.items && Array.isArray(errors.items) && errors.items.length > 0) {
             // Lines still without a catalogue product (typical after a scan): name them all, not a bare "Row 2", and start with the first of them.
             const needProduct: number[] = errors.items
@@ -620,6 +624,7 @@ export function usePurchaseEntry({ onSuccess, invoiceToEdit }: UsePurchaseEntryO
             let target: HTMLElement | null | undefined = null;
             if (errs?.partyLedgerId) target = partyRef.current?.querySelector('input');
             else if (errs?.invoiceNo) target = invoiceNoRef.current;
+            else if (errs?.invoiceDate) target = dateRef.current;
             else if (Array.isArray(errs?.items)) {
                 // a line with no catalogue product comes first (it is what the message names), then any other bad line
                 const noProduct = errs.items.findIndex((r: any) => r?.productId);

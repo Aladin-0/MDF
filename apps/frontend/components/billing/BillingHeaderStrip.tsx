@@ -208,33 +208,6 @@ export function BillingHeaderStrip({ customerRef, doctorRef, medicineSearchRef }
                                 <span>{walkInName ? 'Name only · no mobile number · history is not kept' : 'No Customer Selected'}</span>
                             )}
 
-                            {saleType !== 'WHOLESALE' && customerLedger && !(customerLedger as any).isMock && (Number(customerLedger.currentBalance) > 0 || Number((customer as any)?.creditLimit) > 0) && (
-                                <div className="flex gap-2 ml-2 shrink-0" data-testid="family-account-money">
-                                    <span className={cn("px-1.5 rounded text-[10px] font-bold border", Number(customerLedger.currentBalance) > 0 ? "bg-red-50 text-red-700 border-red-200" : "bg-slate-50 text-slate-700 border-slate-200")}>
-                                        Due: ₹{Math.round(Number(customerLedger.currentBalance) || 0).toLocaleString('en-IN')}
-                                    </span>
-                                    {Number((customer as any)?.creditLimit) > 0 && (
-                                        <span className="bg-emerald-50 text-emerald-700 px-1.5 rounded text-[10px] font-bold border border-emerald-200">
-                                            Limit: ₹{Number((customer as any).creditLimit).toLocaleString('en-IN')}
-                                        </span>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* Wholesale Badges */}
-                            {saleType === 'WHOLESALE' && customer && (
-                                <div className="flex gap-2 ml-4 shrink-0">
-                                    <span className="bg-slate-100 text-slate-700 px-1.5 rounded text-[10px] font-bold border border-slate-200">
-                                        DL: {customer.dlNo20b || customer.dlNo21b || 'N/A'}
-                                    </span>
-                                    <span className="bg-emerald-50 text-emerald-700 px-1.5 rounded text-[10px] font-bold border border-emerald-200">
-                                        Limit: ₹{customer.creditLimit?.toLocaleString('en-IN') || '0'}
-                                    </span>
-                                    <span className={cn("px-1.5 rounded text-[10px] font-bold border", (customer.outstanding || 0) > 0 ? "bg-red-50 text-red-700 border-red-200" : "bg-slate-50 text-slate-700 border-slate-200")}>
-                                        Out: ₹{customer.outstanding?.toLocaleString('en-IN') || '0'}
-                                    </span>
-                                </div>
-                            )}
                         </div>
 
                     </div>
@@ -431,7 +404,7 @@ export function BillingHeaderStrip({ customerRef, doctorRef, medicineSearchRef }
                     onClose={() => setNewCustomerOpen(false)}
                     outletId={outletIdForFamily}
                     initialQuery={newCustomerQuery}
-                    onCreated={(ledger) => selectCustomer(ledger, null)}
+                    onCreated={(ledger, patient) => selectCustomer(ledger, patient ?? null)}
                 />
             )}
             <EditBillCustomer customerId={editableCustomerId} open={editCustomerOpen} onClose={() => setEditCustomerOpen(false)} />

@@ -5,6 +5,7 @@ import {
     Pill, ChevronLeft, ChevronRight, MoreVertical, Wallet, Building2,
     BookOpen, ArrowUpLeft, ArrowDownLeft, List, Scale, PieChart, FileSearch,
     ClipboardList, TrendingUp, History, CalendarClock, ShieldAlert,
+    ListChecks, FileText, Plus,
 } from 'lucide-react';
 
 export type SubNavItem = {
@@ -63,12 +64,16 @@ export const NAV_ITEMS: NavItem[] = [
     },
     {
         label: 'Purchases',
-        href: '/dashboard/purchases',
+        href: '/dashboard/purchases/invoices',
         icon: ShoppingCart,
         permission: 'view_purchases' as Permission,
         subItems: [
-            { label: 'Purchases Dashboard', href: '/dashboard/purchases', icon: LayoutDashboard },
+            { label: 'Purchase Invoices', href: '/dashboard/purchases/invoices', icon: FileText },
+            { label: 'New Purchase', href: '/dashboard/purchases/new', icon: Plus, permission: 'create_purchases' as Permission },
+            { label: 'Purchase Orders', href: '/dashboard/purchases/orders', icon: ClipboardList },
+            { label: 'Shortbook', href: '/dashboard/purchases', icon: ListChecks },
             { label: 'Purchase Returns', href: '/dashboard/accounts/purchase-returns', icon: ArrowUpLeft },
+            { label: 'Distributors', href: '/dashboard/purchases/distributors', icon: Users },
         ],
     },
     {

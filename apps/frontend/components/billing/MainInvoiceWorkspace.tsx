@@ -21,6 +21,11 @@ import { Batch, ProductSearchResult, BillTotals } from '@/types';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { InlineRowEditor } from './InlineRowEditor';
+import { ScheduleTypeBadge } from '@/components/shared/ScheduleTypeBadge';
+import { isPrescriptionSchedule } from '@/constants/scheduleTypes';
+import { WholesalePartyHud } from './WholesalePartyHud';
+import { salesApi } from '@/lib/apiClient';
+import { useAuthStore } from '@/store/authStore';
 import { useGridNavigation } from '@/hooks/useGridNavigation';
 import { billDiscountPctOf } from '@/lib/billDiscount';
 
@@ -31,6 +36,7 @@ interface MainInvoiceWorkspaceProps {
 export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = {}) {
     const { drafts, activeDraftId, addToCart, removeFromCart, updateCartItem, getDraftTotals, showMarginInfo, activeStaff } = useBillingStore(useShallow((s) => ({ drafts: s.drafts, activeDraftId: s.activeDraftId, addToCart: s.addToCart, removeFromCart: s.removeFromCart, updateCartItem: s.updateCartItem, getDraftTotals: s.getDraftTotals, showMarginInfo: s.showMarginInfo, activeStaff: s.activeStaff })));
     const landingCostIncludeGst = useBillingStore(state => state.landingCostIncludeGst);
+    const outlet = useAuthStore((s) => s.outlet || s.user?.outlet);
     const outletId = useOutletId() as string;
     const { hasPermission } = usePermissions();
 
@@ -143,6 +149,33 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
     if (!activeDraft) return null;
     const cart = activeDraft.cart;
     const saleType = activeDraft.saleType || 'RETAIL';
+    const wholesaleCustomerId = activeDraft.customer?.id || (activeDraft.customerLedger as any)?.linkedCustomerId || '';
+    const [lastRates, setLastRates] = useState<Record<string, { rate: number; discountPct: number; invoiceNo: string }>>({});
+    const cartProductKey = cart.map((c) => c.productId).filter(Boolean).sort().join(',');
+
+    useEffect(() => {
+        if (saleType !== 'WHOLESALE' || !outletId || !wholesaleCustomerId || !cartProductKey) {
+            setLastRates({});
+            return;
+        }
+        let cancelled = false;
+        const ids = Array.from(new Set(cartProductKey.split(',').filter(Boolean)));
+        salesApi.getLastRates(outletId, wholesaleCustomerId, ids).then((map) => {
+            if (!cancelled) setLastRates(map || {});
+        }).catch(() => {});
+        return () => { cancelled = true; };
+    }, [saleType, outletId, wholesaleCustomerId, cartProductKey]);
+
+    const focusNextWholesaleCell = (batchId: string, nextField: 'free' | 'rate' | 'disc' | 'search') => {
+        if (nextField === 'search') {
+            searchInputRef.current?.focus();
+            searchInputRef.current?.select();
+            return;
+        }
+        const el = document.querySelector<HTMLInputElement>(`[data-ws-cell="${batchId}:${nextField}"]`);
+        el?.focus();
+        el?.select();
+    };
     const fallbackTotals: BillTotals = {
         subtotal: 0,
         discountAmount: 0,
@@ -465,36 +498,13 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                         </div>
 
                         <div className="ml-auto text-right px-4 flex flex-col justify-end">
-                            {saleType === 'WHOLESALE' ? (
-                                <>
-                                    <div className="flex gap-3 text-sm font-medium mb-1 justify-end items-center">
-                                        <span className={cn("px-2 py-0.5 rounded", Number(quickAddBatch.pts) > 0 ? "bg-purple-100 text-purple-800 font-bold border border-purple-200" : "text-slate-500")}>
-                                            PTS: ₹{quickAddBatch.pts || '0.00'}
-                                        </span>
-                                        <span className="text-slate-300">|</span>
-                                        <span className={cn("px-2 py-0.5 rounded", Number(quickAddBatch.pts) <= 0 && Number(quickAddBatch.ptr) > 0 ? "bg-purple-100 text-purple-800 font-bold border border-purple-200" : "text-slate-500")}>
-                                            PTR: ₹{quickAddBatch.ptr || '0.00'}
-                                        </span>
-                                        <span className="text-slate-300">|</span>
-                                        <span className={cn("px-2 py-0.5 rounded", Number(quickAddBatch.pts) <= 0 && Number(quickAddBatch.ptr) <= 0 ? "bg-purple-100 text-purple-800 font-bold border border-purple-200" : "text-slate-500")}>
-                                            MRP: ₹{quickAddBatch.mrp || '0.00'}
-                                        </span>
-                                    </div>
-                                    <div className="font-bold text-3xl text-slate-900 flex items-center justify-end gap-2">
-                                        <span className="text-sm text-slate-500 uppercase tracking-widest mt-1">Total:</span> 
-                                        ₹{quickAddPreview({ product: quickAddProduct, batch: quickAddBatch, qtyStrips, qtyLoose, discountPct, saleType }).toFixed(2)}
-                                    </div>
-                                </>
-                            ) : (
-                                <>
-                                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                        MRP: ₹{quickAddBatch.mrp || '0.00'}
-                                    </div>
-                                    <div className="font-bold text-2xl text-slate-800">
-                                        ₹{quickAddPreview({ product: quickAddProduct, batch: quickAddBatch, qtyStrips, qtyLoose, discountPct, saleType }).toFixed(2)}
-                                    </div>
-                                </>
-                            )}
+                            <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                                MRP: ₹{quickAddBatch.mrp || '0.00'}
+                            </div>
+                            <div className={cn("font-bold text-slate-900", saleType === 'WHOLESALE' ? "text-3xl flex items-center justify-end gap-2" : "text-2xl text-slate-800")}>
+                                {saleType === 'WHOLESALE' && <span className="text-sm text-slate-500 uppercase tracking-widest mt-1">Total:</span>}
+                                ₹{quickAddPreview({ product: quickAddProduct, batch: quickAddBatch, qtyStrips, qtyLoose, discountPct, saleType }).toFixed(2)}
+                            </div>
                         </div>
 
                         <button 
@@ -512,7 +522,7 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
     const itemsNeedingReview = activeDraft.cart.filter(c => c.batchAvailabilityStatus && c.batchAvailabilityStatus !== 'AVAILABLE').length;
 
     return (
-        <div className="flex flex-col h-full bg-white relative z-10 border-t border-slate-200">
+        <div className="flex-1 min-h-0 flex flex-col bg-white relative z-10 border-t border-slate-200 overflow-hidden">
             {/* Quotation Banner */}
             {activeDraft.documentMode === 'invoice' && activeDraft.quotationId && activeDraft.sourceQuotationNo && (
                 <div className="bg-blue-50 border-b border-blue-200 px-4 py-2 flex items-center shadow-sm">
@@ -720,8 +730,9 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                                             >
                                                 <div className="flex justify-between items-start">
                                                     <div>
-                                                        <div className="font-bold text-slate-800 text-sm flex items-center gap-2">
+                                                        <div className={cn('font-bold text-sm flex items-center gap-2', isPrescriptionSchedule(product.scheduleType) ? 'text-red-600' : 'text-slate-800')}>
                                                             {product.name}
+                                                            <ScheduleTypeBadge type={product.scheduleType} />
                                                             {product.isLowStock && <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />}
                                                             {product.substitute?.sameStrength === true && <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">Same strength</span>}
                                                             {product.substitute?.sameStrength === false && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">Different strength</span>}
@@ -775,7 +786,17 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
             </div>
 
             {/* Dense Invoice Table Area */}
-            <div className="flex-1 w-full overflow-x-auto border border-gray-200 rounded-md bg-slate-50 relative pb-56 lg:pb-0" ref={tableContainerRef}>
+            <div className="flex-1 min-h-0 w-full overflow-hidden border border-gray-200 rounded-md bg-slate-50 relative flex flex-col" ref={tableContainerRef}>
+                {saleType === 'WHOLESALE' && (
+                    <WholesalePartyHud
+                        outletId={outletId}
+                        outlet={outlet}
+                        customer={activeDraft.customer}
+                        ledger={activeDraft.customerLedger}
+                        billTotal={totals.grandTotal}
+                    />
+                )}
+                <div className="flex-1 min-h-0 overflow-x-auto overflow-y-auto">
                 <table className="w-full min-w-full lg:min-w-[1200px] text-left border-collapse">
                     <thead className="bg-slate-200 sticky top-0 z-10 shadow-sm">
                         <tr>
@@ -786,10 +807,7 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                             <th className="hidden lg:table-cell px-2 py-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider w-16 text-center border-r border-slate-300">Exp</th>
                             <th className="px-2 py-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider w-16 text-right border-r border-slate-300">MRP</th>
                             {saleType === 'WHOLESALE' && (
-                                <>
-                                    <th className="px-2 py-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider w-16 text-right border-r border-slate-300">PTR</th>
-                                    <th className="px-2 py-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider w-16 text-right border-r border-slate-300">PTS</th>
-                                </>
+                                <th className="px-2 py-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider w-24 text-right border-r border-slate-300">Rate</th>
                             )}
                             {saleType === 'RETAIL' ? (
                                 <th className="px-2 py-1.5 text-[11px] font-bold text-slate-600 uppercase tracking-wider w-20 text-right border-r border-slate-300">Qty</th>
@@ -821,10 +839,7 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                                         <td className="hidden lg:table-cell px-2 py-1.5 border-r border-slate-100"><div className="h-3 w-10 bg-slate-100 rounded mx-auto"></div></td>
                                         <td className="px-2 py-1.5 border-r border-slate-100"><div className="h-3 w-12 bg-slate-100 rounded ml-auto"></div></td>
                                         {saleType === 'WHOLESALE' && (
-                                            <>
-                                                <td className="px-2 py-1.5 border-r border-slate-100"><div className="h-3 w-12 bg-slate-100 rounded ml-auto"></div></td>
-                                                <td className="px-2 py-1.5 border-r border-slate-100"><div className="h-3 w-12 bg-slate-100 rounded ml-auto"></div></td>
-                                            </>
+                                            <td className="px-2 py-1.5 border-r border-slate-100"><div className="h-3 w-12 bg-slate-100 rounded ml-auto"></div></td>
                                         )}
                                         {saleType === 'RETAIL' ? (
                                             <td className="px-2 py-1.5 border-r border-slate-100"><div className="h-3 w-12 bg-slate-100 rounded ml-auto"></div></td>
@@ -895,8 +910,9 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                                     >
                                         <td className={`px-2 py-1.5 text-[11px] font-bold text-slate-400 text-center border-r border-slate-100 ${statusBorder}`}>{index + 1}</td>
                                         <td className="px-3 py-1.5 border-r border-slate-100 sticky left-0 z-10 bg-white shadow-[4px_0_10px_-3px_rgba(0,0,0,0.1)] w-auto min-w-[160px] lg:w-[320px]">
-                                            <div className="font-bold text-[13px] text-slate-800 leading-tight flex items-center gap-2">
+                                            <div className={cn('font-bold text-[13px] leading-tight flex items-center gap-2', isPrescriptionSchedule(item.scheduleType) ? 'text-red-600' : 'text-slate-800')}>
                                                 <span className="truncate">{item.name}</span>
+                                                <ScheduleTypeBadge type={item.scheduleType} />
                                                 {item.batchAvailabilityStatus === 'BATCH_UNAVAILABLE' && (
                                                     <span title="Batch Unavailable" className="inline-flex items-center justify-center bg-red-100 text-red-600 rounded px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-bold shrink-0">
                                                         Out of Stock
@@ -958,14 +974,41 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                                             ₹{item.mrp.toFixed(2)}
                                         </td>
                                         {saleType === 'WHOLESALE' && (
-                                            <>
-                                                <td className={cn("px-2 py-1.5 text-[11px] font-bold text-right border-r border-slate-100", item.rate === item.ptr && item.ptr > 0 ? "text-purple-700" : "text-slate-600")}>
-                                                    ₹{(item.ptr || 0).toFixed(2)}
-                                                </td>
-                                                <td className={cn("px-2 py-1.5 text-[11px] font-bold text-right border-r border-slate-100", item.rate === item.pts && item.pts > 0 ? "text-purple-700" : "text-slate-600")}>
-                                                    ₹{(item.pts || 0).toFixed(2)}
-                                                </td>
-                                            </>
+                                            <td className="px-2 py-1 text-right border-r border-slate-100 align-top" onClick={(e) => e.stopPropagation()}>
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0"
+                                                    data-ws-cell={`${item.batchId}:rate`}
+                                                    placeholder="Rate"
+                                                    value={item.rate > 0 ? Number(item.rate.toFixed(2)) : ''}
+                                                    onChange={(e) => {
+                                                        const r = Math.max(0, parseFloat(e.target.value) || 0);
+                                                        updateCartItem(activeDraftId, item.batchId, { rate: r, saleRate: r, discountPct: 0 });
+                                                    }}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') { e.preventDefault(); focusNextWholesaleCell(item.batchId, 'disc'); }
+                                                    }}
+                                                    className="w-20 h-7 px-1.5 text-right text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                                />
+                                                {lastRates[item.productId] && (
+                                                    <button
+                                                        type="button"
+                                                        title={`Last billed on ${lastRates[item.productId].invoiceNo}`}
+                                                        onClick={() => {
+                                                            const lr = lastRates[item.productId];
+                                                            updateCartItem(activeDraftId, item.batchId, {
+                                                                rate: lr.rate,
+                                                                saleRate: lr.rate,
+                                                                discountPct: lr.discountPct,
+                                                            });
+                                                        }}
+                                                        className="mt-0.5 block ml-auto text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 hover:underline"
+                                                    >
+                                                        Last: ₹{lastRates[item.productId].rate.toFixed(2)}
+                                                    </button>
+                                                )}
+                                            </td>
                                         )}
                                         {saleType === 'RETAIL' ? (
                                             <td className="px-2 py-1.5 text-right border-r border-slate-100">
@@ -986,11 +1029,24 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                                             </td>
                                         ) : (
                                             <>
-                                                <td className="px-2 py-1.5 text-right border-r border-slate-100">
-                                                    <div className="text-[11px] font-bold text-blue-700">
-                                                        {item.qtyStrips > 0 ? `${item.qtyStrips}S ` : ''}
-                                                        {item.qtyLoose > 0 ? `${item.qtyLoose}L` : ''}
-                                                    </div>
+                                                <td className="px-2 py-1 text-right border-r border-slate-100 align-top" onClick={(e) => e.stopPropagation()}>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        data-ws-cell={`${item.batchId}:qty`}
+                                                        value={item.qtyStrips || 0}
+                                                        onChange={(e) => {
+                                                            const s = Math.max(0, parseInt(e.target.value) || 0);
+                                                            updateCartItem(activeDraftId, item.batchId, {
+                                                                qtyStrips: s,
+                                                                totalQty: s * (item.packSize || 1) + (item.qtyLoose || 0),
+                                                            });
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter') { e.preventDefault(); focusNextWholesaleCell(item.batchId, 'free'); }
+                                                        }}
+                                                        className="w-14 h-7 px-1.5 text-right text-xs font-bold text-blue-700 bg-white border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                                    />
                                                     {canViewMargins && (
                                                         <div className={cn(
                                                             "text-[10px] font-medium whitespace-nowrap mt-0.5",
@@ -1000,14 +1056,46 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                                                         </div>
                                                     )}
                                                 </td>
-                                                <td className="px-2 py-1.5 text-right border-r border-slate-100 text-[11px] font-bold text-amber-600">
-                                                    {(item.freeQtyStrips || 0) > 0 ? `${item.freeQtyStrips}S ` : ''}
-                                                    {(item.freeQtyLoose || 0) > 0 ? `${item.freeQtyLoose}L` : ''}
+                                                <td className="px-2 py-1 text-right border-r border-slate-100 align-top" onClick={(e) => e.stopPropagation()}>
+                                                    <input
+                                                        type="number"
+                                                        min="0"
+                                                        data-ws-cell={`${item.batchId}:free`}
+                                                        value={item.freeQtyStrips || 0}
+                                                        onChange={(e) => {
+                                                            const f = Math.max(0, parseInt(e.target.value) || 0);
+                                                            updateCartItem(activeDraftId, item.batchId, { freeQtyStrips: f });
+                                                        }}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter') { e.preventDefault(); focusNextWholesaleCell(item.batchId, 'rate'); }
+                                                        }}
+                                                        className="w-14 h-7 px-1.5 text-right text-xs font-bold text-amber-600 bg-white border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                                    />
                                                 </td>
                                             </>
                                         )}
-                                        <td className="px-2 py-1.5 text-[11px] font-bold text-slate-500 text-right border-r border-slate-100">
-                                            {item.discountPct > 0 ? <span className="text-emerald-600">{Number(item.discountPct.toFixed(2))}%</span> : '-'}
+                                        <td className="px-2 py-1.5 text-[11px] font-bold text-slate-500 text-right border-r border-slate-100 align-top" onClick={(e) => saleType === 'WHOLESALE' && e.stopPropagation()}>
+                                            {saleType === 'WHOLESALE' ? (
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    max="100"
+                                                    step="0.5"
+                                                    data-ws-cell={`${item.batchId}:disc`}
+                                                    value={Number((item.discountPct || 0).toFixed(2))}
+                                                    onChange={(e) => {
+                                                        const d = Math.min(100, Math.max(0, parseFloat(e.target.value) || 0));
+                                                        const base = item.saleRate || item.rate || 0;
+                                                        updateCartItem(activeDraftId, item.batchId, { discountPct: d, rate: base * (1 - d / 100) });
+                                                    }}
+                                                    onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') { e.preventDefault(); focusNextWholesaleCell(item.batchId, 'search'); }
+                                                    }}
+                                                    className="w-14 h-7 px-1.5 text-right text-xs font-bold text-emerald-700 bg-white border border-slate-200 rounded focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                                />
+                                            ) : (
+                                                item.discountPct > 0 ? <span className="text-emerald-600">{Number(item.discountPct.toFixed(2))}%</span> : '-'
+                                            )}
                                         </td>
                                         {saleType === 'WHOLESALE' && (
                                             <td className="px-2 py-1.5 text-[11px] font-bold text-slate-500 text-right border-r border-slate-100">
@@ -1043,10 +1131,10 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                     {cart.length > 0 && (
                         <tfoot className="sticky bottom-0 bg-slate-50 border-t-2 border-slate-300 font-bold text-xs text-slate-700 shadow-sm z-10">
                             <tr>
-                                <td colSpan={saleType === 'WHOLESALE' ? 5 : 4} className="hidden lg:table-cell px-3 py-2 text-left font-bold text-slate-700">
+                                <td colSpan={4} className="hidden lg:table-cell px-3 py-2 text-left font-bold text-slate-700">
                                     Total: {cart.length} {cart.length === 1 ? 'Item' : 'Items'} ({totals.itemCount} Units)
                                 </td>
-                                <td colSpan={saleType === 'WHOLESALE' ? 2 : 2} className="lg:hidden px-3 py-2 text-left font-bold text-slate-700">
+                                <td colSpan={2} className="lg:hidden px-3 py-2 text-left font-bold text-slate-700">
                                     Total: {cart.length} {cart.length === 1 ? 'Item' : 'Items'} ({totals.itemCount} Units)
                                 </td>
                                 {saleType === 'WHOLESALE' && (
@@ -1082,6 +1170,14 @@ export function MainInvoiceWorkspace({ searchRef }: MainInvoiceWorkspaceProps = 
                         </tfoot>
                     )}
                 </table>
+                </div>
+                {saleType === 'WHOLESALE' && (
+                    <div className="hidden lg:flex items-center gap-4 px-3 py-1.5 bg-slate-100 border-t border-slate-200 text-[11px] text-slate-600 shrink-0">
+                        <span><kbd className="px-1 py-0.5 bg-white border rounded font-mono text-[10px]">Enter</kbd> B-Qty → F-Qty → Rate → Disc% → Search</span>
+                        <span><kbd className="px-1 py-0.5 bg-white border rounded font-mono text-[10px]">F5</kbd> Party Ledger</span>
+                        <span><kbd className="px-1 py-0.5 bg-white border rounded font-mono text-[10px]">Ctrl+Enter</kbd> Save Bill</span>
+                    </div>
+                )}
             </div>
         </div>
     );

@@ -70,7 +70,7 @@ describe('MobileTopBar', () => {
             expect(d.saleType).toBe('WHOLESALE');
             expect(d.billingBasis).toBe('PTR');
             expect(d.patient).toBeNull();
-            expect(d.cart[0].rate).toBe(80);                          // PTS
+            expect(d.cart[0].rate).toBe(0);                           // blank rate in wholesale
             expect(screen.getByRole('button', { name: /Sale type Wholesale/ })).toHaveTextContent('Wholesale');
         });
 

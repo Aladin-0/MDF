@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @page {
+    size: {{ page_size }};
+    margin: {{ margin }};
+    @bottom-right { content: "Page " counter(page) " of " counter(pages); font-family: "DejaVu Sans", Arial, sans-serif; font-size: 6.5pt; color: #6b7280; }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: "DejaVu Sans", Arial, sans-serif;
+    color: #111827;
+    font-size: 8.5pt;
+    line-height: 1.25;
+  }
+
+  /* A5 landscape & half-A4 portrait scale typography & padding cleanly */
+  body.paper-a5 { font-size: 6.4pt; line-height: 1.18; }
+  body.paper-a5 .hdr-title { font-size: 9pt; }
+  body.paper-a5 .doc-badge { font-size: 7.5pt; }
+  body.paper-a5 .grand-amt { font-size: 8.5pt; }
+  body.paper-a5 .items-table th, body.paper-a5 .items-table td { padding: 2px 3px; }
+
+  body.paper-a5-portrait { font-size: 5.8pt; line-height: 1.15; }
+  body.paper-a5-portrait .hdr-title { font-size: 8.5pt; }
+  body.paper-a5-portrait .doc-badge { font-size: 7pt; }
+  body.paper-a5-portrait .grand-amt { font-size: 8pt; }
+  body.paper-a5-portrait .hdr-table > tbody > tr > td { padding: 3px 4px; }
+  body.paper-a5-portrait .items-table th, body.paper-a5-portrait .items-table td { padding: 2px 2.5px; }
+  body.paper-a5-portrait .fl-top td { padding: 3px 4px; }
+  body.paper-a5-portrait .totals-box { padding: 3px 4px; }
+  body.paper-a5-portrait .grand-bar { padding: 3px 4px; }
+  body.paper-a5-portrait .words-box { padding: 3px 4px; }
+
+  .frame {
+    width: 100%;
+    min-height: {{ frame_min_height }};
+    display: flex;
+    flex-direction: column;
+    border: 1.6px solid #111827;
+    background: #fff;
+  }
+
+  table { border-collapse: collapse; width: 100%; }
+
+  /* 3-column Header */
+  .hdr-table { border-bottom: 1.6px solid #111827; flex-shrink: 0; }
+  .hdr-table > tbody > tr > td { vertical-align: middle; padding: 5px 7px; }
+  .hdr-col-1 { border-right: 1.6px solid #111827; background: #f9fafb; }
+  .hdr-col-2 { border-right: 1.6px solid #111827; width: 35%; }
+  .hdr-col-3 { background: #f9fafb; }
+  .hdr-title { font-size: 11pt; font-weight: 700; text-transform: uppercase; margin: 0; color: #111827; }
+  .muted { color: #4b5563; font-size: 0.85em; }
+  .small-lbl { color: #6b7280; font-size: 0.78em; text-transform: uppercase; margin: 0; }
+  .bold-val { font-weight: 700; text-transform: uppercase; margin: 0; font-size: 1em; }
+  .sec-title { font-weight: 700; text-transform: uppercase; font-size: 0.85em; border-bottom: 1px solid #d1d5db; padding-bottom: 2px; margin: 0 0 4px 0; display: inline-block; }
+
+  .doc-badge {
+    background: #1f2937;
+    color: #ffffff;
+    text-align: center;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 9.5pt;
+    margin-bottom: 4px;
+  }
+  .meta-tbl td { padding: 1px 0; font-size: 0.88em; }
+  .meta-tbl td:first-child { text-align: left; color: #4b5563; font-weight: 600; }
+  .meta-tbl td:last-child { text-align: right; font-weight: 700; }
+
+  /* Items Area with full-height bold column dividers */
+  .items-body {
+    flex: 1 1 auto;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .items-grid-bg {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    table-layout: fixed;
+    z-index: 0;
+  }
+  .items-grid-bg td {
+    border-right: 1.4px solid #1f2937;
+    height: 100%;
+  }
+  .items-grid-bg td:last-child { border-right: none; }
+
+  .items-table {
+    table-layout: fixed;
+    position: relative;
+    z-index: 1;
+  }
+  .items-table thead { display: table-header-group; }
+  .items-table tr { break-inside: avoid; page-break-inside: avoid; }
+  .items-table th {
+    border-bottom: 1.6px solid #111827;
+    border-right: 1.4px solid #1f2937;
+    padding: 4px 5px;
+    font-size: 0.84em;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: #ffffff;
+  }
+  .items-table th:last-child, .items-table td:last-child { border-right: none; }
+  .items-table td {
+    border-right: 1.4px solid #1f2937;
+    padding: 3.5px 5px;
+    vertical-align: top;
+    word-wrap: break-word;
+  }
+  .t-right { text-align: right; }
+  .t-center { text-align: center; }
+  .t-left { text-align: left; }
+  .item-name { font-weight: 700; text-transform: uppercase; }
+  .item-meta { color: #6b7280; font-size: 0.82em; text-transform: uppercase; margin-left: 4px; }
+
+  /* Footer */
+  .footer-wrap { border-top: 1.6px solid #111827; flex-shrink: 0; break-inside: avoid; page-break-inside: avoid; position: relative; z-index: 2; background: #ffffff; }
+  .footer-main > tbody > tr > td { vertical-align: stretch; padding: 0; }
+  .footer-left { width: 72%; border-right: 1.6px solid #111827; }
+  .footer-right { width: 28%; }
+
+  .fl-inner { display: flex; flex-direction: column; height: 100%; }
+  .fl-top { flex: 1 1 auto; border-bottom: 1.4px solid #374151; }
+  .fl-top td { vertical-align: top; padding: 5px 7px; }
+  .fl-terms { width: 45%; border-right: 1.4px solid #374151; }
+  .fl-gst { width: 55%; }
+
+  .gst-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .gst-card {
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+    border-radius: 3px;
+    padding: 4px 6px;
+    margin-bottom: 3px;
+  }
+  .gst-card-tbl td { padding: 0; font-size: 0.82em; }
+
+  .words-box { padding: 4px 7px; background: #ffffff; }
+  .totals-box { padding: 5px 7px; border-bottom: 1.4px solid #374151; }
+  .tot-row { display: flex; justify-content: space-between; margin-bottom: 2px; font-size: 0.88em; }
+  .grand-bar {
+    background: #1f2937;
+    color: #ffffff;
+    padding: 4px 7px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-weight: 700;
+  }
+  .grand-amt { font-size: 11pt; }
+  .sig-box { padding: 6px; text-align: center; }
+  .sig-line { width: 80%; margin: 16px auto 2px auto; border-top: 1px solid #9ca3af; padding-top: 2px; }
+  .bottom-strip {
+    background: #1f2937;
+    color: #ffffff;
+    text-align: center;
+    padding: 3px 6px;
+    font-size: 0.78em;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+</style>
+</head>
+<body class="{{ scale_class }}">
+  <div class="frame">
+    <!-- 3-Column Header -->
+    <table class="hdr-table">
+      <tbody>
+        <tr>
+          <td class="hdr-col-1" style="width: {{ col1_width }};">
+            <div style="display:flex; align-items:center; gap:6px;">
+              {% if outlet.logo_url %}
+              <img src="{{ outlet.logo_url }}" alt="{{ outlet.store_name }}" style="height:34px; width:auto; max-width:48px; object-fit:contain;">
+              {% endif %}
+              <div>
+                <h1 class="hdr-title">{{ outlet.store_name }}</h1>
+                {% if outlet.tagline %}<div class="muted">{{ outlet.tagline }}</div>{% endif %}
+                {% if outlet.addr1 or outlet.addr2 %}
+                <div class="muted" style="margin-top:2px;">
+                  {% if outlet.addr1 %}{{ outlet.addr1 }}{% endif %}
+                  {% if outlet.addr1 and outlet.addr2 %}<br>{% endif %}
+                  {% if outlet.addr2 %}{{ outlet.addr2 }}{% endif %}
+                </div>
+                {% endif %}
+                {% if outlet.phone or outlet.gstin or outlet.dl_str %}
+                <div class="muted" style="margin-top:2px;">
+                  {% if outlet.phone %}<strong>Ph:</strong> {{ outlet.phone }}{% endif %}
+                  {% if outlet.phone and outlet.gstin %} • {% endif %}
+                  {% if outlet.gstin %}<strong>GSTIN:</strong> {{ outlet.gstin }}{% endif %}
+                  {% if outlet.dl_str %}<br><strong>DL:</strong> {{ outlet.dl_str }}{% endif %}
+                </div>
+                {% endif %}
+              </div>
+            </div>
+          </td>
+          <td class="hdr-col-2">
+            <div class="sec-title">{{ buyer_section_title }}</div>
+            {% if is_wholesale %}
+              <p class="bold-val">{{ customer_name }}</p>
+              <div class="muted">{{ customer_address }}</div>
+              <div class="muted" style="margin-top:2px;">
+                <strong>GSTIN:</strong> {{ customer_gstin }}
+                {% if place_of_supply %}<br><strong>Place of Supply:</strong> {{ place_of_supply }}{% endif %}
+              </div>
+            {% else %}
+              <table style="width:100%;">
+                <tr>
+                  <td style="width:50%; vertical-align:top; padding-right:4px;">
+                    <p class="small-lbl">Patient</p>
+                    <p class="bold-val">{{ customer_name }}</p>
+                    <div class="muted">{{ customer_phone }}</div>
+                  </td>
+                  <td style="width:50%; vertical-align:top; padding-left:6px; border-left:1px solid #e5e7eb;">
+                    <p class="small-lbl">Doctor</p>
+                    <p class="bold-val">{{ doctor_name }}</p>
+                  </td>
+                </tr>
+              </table>
+            {% endif %}
+          </td>
+          <td class="hdr-col-3" style="width: {{ col3_width }};">
+            <div class="doc-badge">
+              {{ doc_title }} <span style="font-weight:400; font-size:0.75em;">({{ sale_type_label }})</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:4px;">
+              <table class="meta-tbl" style="flex:1 1 auto;">
+                <tr><td>Inv No:</td><td>{{ doc_number }}</td></tr>
+                <tr><td>Date:</td><td>{{ doc_date }}</td></tr>
+                {% if doc_time %}<tr><td>Time:</td><td>{{ doc_time }}</td></tr>{% endif %}
+                {% if is_wholesale and eway_bill_no %}<tr><td>E-Way:</td><td>{{ eway_bill_no }}</td></tr>{% endif %}
+              </table>
+              {% if einvoice_qr_uri %}
+              <img src="{{ einvoice_qr_uri }}" alt="E-Invoice QR" style="width:44px; height:44px; flex-shrink:0;">
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- Items Table with full-height column dividers -->
+    <div class="items-body">
+      <table class="items-grid-bg" aria-hidden="true">
+        <tbody>
+          <tr>
+            {% for col in columns %}
+            <td style="width:{{ col.width }};"></td>
+            {% endfor %}
+          </tr>
+        </tbody>
+      </table>
+      <table class="items-table">
+        <thead>
+          <tr>
+            {% for col in columns %}
+            <th style="width:{{ col.width }};" class="{% if col.id in right_cols %}t-right{% elif col.id in center_cols %}t-center{% else %}t-left{% endif %}">
+              {{ col.label }}
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            {% for col in columns %}
+            <td class="{% if col.id in right_cols %}t-right{% elif col.id in center_cols %}t-center{% else %}t-left{% endif %}">
+              {% if col.id == 'sn' %}{{ row.sn }}
+              {% elif col.id == 'productName' %}<span class="item-name">{{ row.name }}</span>{% if row.meta %}<span class="item-meta">{{ row.meta }}</span>{% endif %}
+              {% elif col.id == 'hsn' %}{{ row.hsn }}
+              {% elif col.id == 'batch' %}{{ row.batch }}
+              {% elif col.id == 'exp' %}{{ row.exp }}
+              {% elif col.id == 'qty' %}<strong>{{ row.qty }}</strong>
+              {% elif col.id == 'b_qty' %}<strong>{{ row.b_qty }}</strong>
+              {% elif col.id == 'f_qty' %}{{ row.f_qty }}
+              {% elif col.id == 'mrp' %}{{ row.mrp }}
+              {% elif col.id == 'ptr' %}{{ row.ptr }}
+              {% elif col.id == 'pts' %}{{ row.pts }}
+              {% elif col.id == 'disc' %}{{ row.disc }}
+              {% elif col.id == 'gst' %}{{ row.gst }}
+              {% elif col.id == 'taxable' %}{{ row.taxable }}
+              {% elif col.id == 'amount' %}<strong>{{ row.amount }}</strong>
+              {% else %}—{% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer-wrap">
+      <table class="footer-main">
+        <tbody>
+          <tr>
+            <td class="footer-left">
+              <div class="fl-inner">
+                <table class="fl-top">
+                  <tr>
+                    <td class="fl-terms">
+                      {% if outlet.bank_details %}
+                      <div style="margin-bottom:4px;">
+                        <strong style="text-transform:uppercase; font-size:0.84em;">Bank Details</strong>
+                        <div class="muted" style="white-space:pre-wrap;">{{ outlet.bank_details }}</div>
+                      </div>
+                      {% endif %}
+                      {% if outlet.terms %}
+                      <div>
+                        <strong style="text-transform:uppercase; font-size:0.84em;">Terms &amp; Conditions</strong>
+                        <div class="muted" style="white-space:pre-wrap;">{{ outlet.terms }}</div>
+                      </div>
+                      {% endif %}
+                      {% if outlet.upi_id %}
+                      <div style="margin-top:6px; border-top:1px solid #f3f4f6; padding-top:4px; display:flex; align-items:center; gap:6px;">
+                        {% if upi_qr_uri %}
+                        <img src="{{ upi_qr_uri }}" alt="UPI QR" style="width:38px; height:38px; border:1px solid #d1d5db; border-radius:2px; background:#fff; flex-shrink:0;">
+                        {% else %}
+                        <div style="width:16px; height:16px; border:1px solid #d1d5db; border-radius:2px; background:#f9fafb; text-align:center; line-height:14px; font-size:7pt; font-weight:700; color:#4b5563;">QR</div>
+                        {% endif %}
+                        <div>
+                          <div class="small-lbl" style="line-height:1;">Pay via UPI</div>
+                          <div style="font-weight:700; font-size:0.86em;">{{ outlet.upi_id }}</div>
+                        </div>
+                      </div>
+                      {% endif %}
+                    </td>
+                    <td class="fl-gst">
+                      <div class="gst-hdr">
+                        <strong style="text-transform:uppercase; font-size:0.84em;">GST Breakdown</strong>
+                        <span class="muted">Total Tax: <strong>₹{{ total_gst }}</strong></span>
+                      </div>
+                      {% for tr in tax_rows %}
+                      <div class="gst-card">
+                        <table class="gst-card-tbl">
+                          <tr>
+                            <td style="width:36%;">
+                              <div style="font-weight:700;">GST {{ tr.rate }}%</div>
+                              <div class="muted">Taxable: ₹{{ tr.taxable }}</div>
+                            </td>
+                            {% if is_igst %}
+                            <td style="width:32%;" class="t-right">
+                              <div class="small-lbl">IGST</div>
+                              <div>₹{{ tr.igst }}</div>
+                            </td>
+                            {% else %}
+                            <td style="width:20%;" class="t-left">
+                              <div class="small-lbl">CGST</div>
+                              <div>₹{{ tr.cgst }}</div>
+                            </td>
+                            <td style="width:20%;" class="t-left">
+                              <div class="small-lbl">SGST</div>
+                              <div>₹{{ tr.sgst }}</div>
+                            </td>
+                            {% endif %}
+                            <td style="width:24%;" class="t-right">
+                              <div class="small-lbl">TAX</div>
+                              <div style="font-weight:700;">₹{{ tr.igst }}</div>
+                            </td>
+                          </tr>
+                        </table>
+                      </div>
+                      {% endfor %}
+                    </td>
+                  </tr>
+                </table>
+                <div class="words-box">
+                  <span class="small-lbl">Amount in Words: </span>
+                  <strong style="text-transform:capitalize;">{{ amount_in_words }}</strong>
+                </div>
+              </div>
+            </td>
+            <td class="footer-right">
+              <div class="totals-box">
+                {% if is_wholesale %}
+                <div class="tot-row"><span class="muted">Taxable Amount</span><strong>₹{{ total_taxable }}</strong></div>
+                <div class="tot-row"><span class="muted">GST</span><strong>+₹{{ total_gst }}</strong></div>
+                {% else %}
+                <div class="tot-row"><span class="muted">{{ subtotal_label }} ({{ item_count }} Items, {{ total_qty }} Qty)</span><strong>₹{{ before_discount }}</strong></div>
+                <div class="tot-row"><span class="muted">Discount Savings</span><strong>-₹{{ discount_amt }}</strong></div>
+                {% endif %}
+                {% if is_wholesale and unlisted_discount %}<div class="tot-row"><span class="muted">Bill Discount</span><strong>-₹{{ unlisted_discount }}</strong></div>{% endif %}
+                {% if adjustment %}<div class="tot-row"><span class="muted">Adjustment</span><strong>{{ adjustment }}</strong></div>{% endif %}
+                {% if round_off %}<div class="tot-row"><span class="muted">Round Off</span><strong>{{ round_off }}</strong></div>{% endif %}
+              </div>
+              <div class="grand-bar">
+                <span style="text-transform:uppercase; font-size:0.9em;">Grand Total</span>
+                <span class="grand-amt">₹{{ grand_total }}</span>
+              </div>
+              <div class="sig-box">
+                <div style="font-weight:700; font-size:0.84em;">For {{ outlet.store_name }}</div>
+                <div class="sig-line">
+                  <div class="small-lbl">Billed By</div>
+                  <div style="font-weight:700; font-size:0.82em; text-transform:uppercase;">{{ billed_by }}</div>
+                </div>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="bottom-strip">{{ outlet.bottom_footer }}</div>
+    </div>
+  </div>
+</body>
+</html>

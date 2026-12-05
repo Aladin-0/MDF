@@ -23,6 +23,7 @@ from apps.purchases.views import (
     InvoiceOCRRetryView,
     InvoiceDraftConfirmView,
 )
+from apps.billing.pdf_views import PurchasePdfView
 from apps.purchases.models import PurchaseInvoice
 from apps.accounts.models import Ledger
 from rest_framework.views import APIView
@@ -126,5 +127,6 @@ urlpatterns = [
     path('distributors/', DistributorListView.as_view(), name='distributor-list'),
     path('distributors/<uuid:distributor_id>/', DistributorDetailView.as_view(), name='distributor-detail'),
     path('distributors/<uuid:distributor_id>/ledger/', DistributorLedgerView.as_view(), name='distributor-ledger'),
+    path('<uuid:purchase_id>/pdf/', PurchasePdfView.as_view(), name='purchase-pdf'),
     path('<uuid:purchase_id>/', PurchaseDetailView.as_view(), name='purchase-detail'),
 ]

@@ -167,6 +167,7 @@ function PurchaseGridForm({ onSuccess, invoiceToEdit }: NewPurchaseFormProps) {
                         }
                     }
                 }}
+                noValidate
                 onSubmit={handleSubmit(onSubmit, onInvalid)} className="relative flex min-w-0 flex-col gap-2 xl:pb-20">
 
                 {ocrStatus === 'processing' && (
@@ -354,17 +355,20 @@ function PurchaseGridForm({ onSuccess, invoiceToEdit }: NewPurchaseFormProps) {
                                 {(() => {
                                     const { ref: formRef, ...rest } = register('invoiceDate');
                                     return (
-                                        <Input
-                                            className="h-8 border-slate-300 bg-white text-sm focus-visible:ring-ring"
-                                            type="date"
-                                            min="2020-01-01"
-                                            max="2035-12-31"
-                                            ref={(e) => {
-                                                dateRef.current = e;
-                                                formRef(e);
-                                            }}
-                                            {...rest}
-                                        />
+                                        <>
+                                            <Input
+                                                className={cn("h-8 border-slate-300 bg-white text-sm focus-visible:ring-ring", errors.invoiceDate && "border-red-400 focus-visible:ring-red-400")}
+                                                type="date"
+                                                min="2020-01-01"
+                                                max="2035-12-31"
+                                                ref={(e) => {
+                                                    dateRef.current = e;
+                                                    formRef(e);
+                                                }}
+                                                {...rest}
+                                            />
+                                            {errors.invoiceDate && <p role="alert" className="mt-1 text-xs font-semibold text-red-600">{errors.invoiceDate.message}</p>}
+                                        </>
                                     );
                                 })()}
                             </div>
@@ -373,7 +377,7 @@ function PurchaseGridForm({ onSuccess, invoiceToEdit }: NewPurchaseFormProps) {
                             <Label className="text-xs font-semibold leading-none text-slate-700">Purchase type <span className="text-red-500">*</span></Label>
                             <div className="w-full min-w-0">
                                 <Select
-                                    defaultValue="credit"
+                                    value={watchedPurchaseType || 'credit'}
                                     onValueChange={(v) => {
                                         setValue('purchaseType', v as 'cash' | 'credit');
                                         if (v === 'cash') setValue('dueDate', undefined);
@@ -395,7 +399,7 @@ function PurchaseGridForm({ onSuccess, invoiceToEdit }: NewPurchaseFormProps) {
                         <div className="min-w-0 space-y-0.5">
                             <Label className="text-xs font-semibold leading-none text-slate-700">Godown</Label>
                             <div className="min-w-0 flex-1">
-                                <Select defaultValue="main" onValueChange={(v) => setValue('godown', v)}>
+                                <Select value={watch('godown') || 'main'} onValueChange={(v) => setValue('godown', v)}>
                                     <SelectTrigger className="h-8 border-slate-300 bg-white text-sm focus-visible:ring-ring">
                                         <SelectValue />
                                     </SelectTrigger>
@@ -526,8 +530,6 @@ function PurchaseGridForm({ onSuccess, invoiceToEdit }: NewPurchaseFormProps) {
                                     <th className={cn(purchaseGridHeaderCell, 'border-t text-right')}>MRP</th>
                                     <th className={cn(purchaseGridHeaderCell, 'border-t text-right')}>Rate</th>
                                     <th className={cn(purchaseGridHeaderCell, 'border-t text-right')}>GST%</th>
-                                    <th className={cn(purchaseGridHeaderCell, 'border-t text-right')}>PTR</th>
-                                    <th className={cn(purchaseGridHeaderCell, 'border-t text-right')}>PTS</th>
                                     <th className={cn(purchaseGridHeaderCell, 'border-t text-right')}>Disc%</th>
                                     <th className={cn(purchaseGridHeaderCell, 'border-t text-right sm:sticky sm:right-[60px] sm:z-40 sm:shadow-[-6px_0_6px_-6px_rgba(15,23,42,0.3)]')}>Amount</th>
                                     <th className={cn(purchaseGridHeaderCell, 'border-t text-center sm:sticky sm:right-[30px] sm:z-40')} title="Pricing details" aria-label="Pricing details">⋯</th>
